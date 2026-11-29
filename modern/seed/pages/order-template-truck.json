@@ -63,7 +63,14 @@
         "h": 92
       },
       "shape": "rect",
-      "behavior": "none"
+      "behavior": "blink",
+      "actions": [
+        {
+          "type": "jump",
+          "mode": "push",
+          "role": "manager"
+        }
+      ]
     },
     {
       "id": "flow-orders",

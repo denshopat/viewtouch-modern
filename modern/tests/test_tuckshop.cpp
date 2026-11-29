@@ -833,3 +833,21 @@ TEST_CASE("Tuckshop screen: a Mods tab, as legacy ViewTouch's Mods page", "[tuck
         CHECK(pos.choosingInfo()[u"active"_s].toBool());
     }
 }
+
+TEST_CASE("Tuckshop screen: the clock opens the Manager page", "[tuckshop][ui]")
+{
+    auto l = test::loadTestLayout();
+    REQUIRE(l);
+    app::PosShared shared(tuckshopData(), nullptr);
+    app::PosService pos(&shared, u"Tuckshop"_s);
+    LayoutController c(*l);
+    c.setPos(&pos);
+    REQUIRE(pos.loginWithPin(u"1234"_s));   // a manager on
+    REQUIRE(c.showPage(u"menu-all"_s));
+    const layout::Page *t = c.activeLayout().page(u"order-template-truck"_s);   // the counter's top row
+    REQUIRE(t);
+    REQUIRE(std::ranges::any_of(t->zones, [](const layout::Zone &z) { return z.id == u"top-clock" && z.kind == u"clock"; }));
+    c.activate(u"top-clock"_s);
+    QTest::qWait(50);
+    CHECK(c.pageId() == u"manager"_s);
+}
