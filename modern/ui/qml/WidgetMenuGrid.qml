@@ -53,7 +53,9 @@ Item {
     readonly property var shownCategory: !search && !popular && !special ? categoryOf(family) : ({})
     // A big family (over 40 items): a row of the letters its items start
     // with; touching one shows only those (again, or All: every one).
-    readonly property var inFamily: items.filter(i => i.family === family)
+    readonly property var inFamily: categoryOf(family).modifiers === true
+                                    ? (pos ? pos.menuItems.filter(i => i.family === family) : [])
+                                    : items.filter(i => i.family === family)
     function initial(i) {
         const m = /[A-Za-z0-9]/.exec(i.name ?? "")
         return m ? m[0].toUpperCase() : "#"

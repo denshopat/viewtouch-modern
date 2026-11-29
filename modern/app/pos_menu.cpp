@@ -689,11 +689,17 @@ QVariantList PosService::menuCategoriesNow() const
     const std::string period = currentMealPeriod();
     for (const MenuCategory &c : s_->categories()) {
         const auto count = std::ranges::count_if(s_->menu, [&](const MenuItem &m) { return m.family == c.id && !m.isModifier; });
+        // A tuckshop's Mods (as legacy ViewTouch's Mods page): a category of
+        // only modifier items is a tab too; touched, one goes on the newest
+        // item (or the one touched) with No / Extra / Side as lit.
+        const auto mods = count ? 0 : std::ranges::count_if(s_->menu, [&](const MenuItem &m) { return m.family == c.id && m.isModifier; });
+        const bool modifiers = mods > 0 && tuckshop();
         QStringList periods;
         for (const std::string &p : c.periods)
             periods << qs(p);
         out.append(QVariantMap{{u"id"_s, qs(c.id)}, {u"name"_s, qs(c.name)}, {u"color"_s, qs(c.color)},
-                               {u"periods"_s, periods}, {u"count"_s, qint64(count)},
+                               {u"periods"_s, periods}, {u"count"_s, qint64(modifiers ? mods : count)},
+                               {u"modifiers"_s, modifiers},
                                {u"now"_s, c.periods.empty() || std::ranges::find(c.periods, period) != c.periods.end()},
                                {u"printer"_s, qs(c.printer)}, {u"station"_s, qs(c.station)},
                                {u"taxClass"_s, qs(c.taxClass)}, {u"buttonSize"_s, qs(c.buttonSize)},

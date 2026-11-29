@@ -697,3 +697,138 @@ TEST_CASE("Tuckshop screen: no ♥ Mine on the menu", "[tuckshop][ui]")
         CHECK(panels > 0);
     }
 }
+
+TEST_CASE("Tuckshop screen: a Mods tab, as legacy ViewTouch's Mods page", "[tuckshop][ui]")
+{
+    for (const bool tuckshop : {true, false}) {
+        INFO((tuckshop ? "tuckshop" : "food truck"));
+        auto l = test::loadTestLayout();
+        REQUIRE(l);
+        app::PosData d = tuckshopData();
+        if (!tuckshop)
+            d.settings.serviceMode = "foodTruck";
+        // Mods: a category of modifier items only, last.
+        d.settings.menuCategories = app::PosShared(app::PosData(d), nullptr).categories();
+        d.settings.menuCategories.push_back({.id = "mods", .name = "Mods"});
+        for (const char *name : {"Butter", "Tomato"}) {
+            core::MenuItem m;
+            m.id = std::string("mod-") + name;
+            m.name = name;
+            m.family = "mods";
+            m.isModifier = true;
+            m.printer = "kitchen";
+            d.menu.push_back(m);
+        }
+        app::PosShared shared(std::move(d), nullptr);
+        app::PosService pos(&shared, u"Tuckshop"_s);
+        LayoutController c(*l);
+        c.setMealPeriod(u"lunch"_s);
+        c.setPos(&pos);
+
+        const auto mods = [&] {
+            for (const QVariant &v : pos.menuCategories())
+                if (v.toMap()[u"id"_s] == u"mods"_s)
+                    return v.toMap();
+            return QVariantMap();
+        }();
+        CHECK(mods[u"modifiers"_s].toBool() == tuckshop);
+        CHECK(mods[u"count"_s].toInt() == (tuckshop ? 2 : 0));   // elsewhere: no tab
+        if (!tuckshop)
+            continue;
+        REQUIRE(pos.loginWithPin(u"1234"_s));   // (the menu's buttons are for someone logged in)
+
+        // A page with the menu and a No button (its own, or its template's).
+        QString page, no;
+        const auto noOn = [&](const QString &id) {
+            for (const layout::Page &p : c.activeLayout().pages)
+                if (p.id == id)
+                    for (const layout::Zone &z : p.zones)
+                        for (const layout::Action &a : z.actions)
+                            if (a.type() == u"qualifier" && a.str(u"qualifier") == u"no")
+                                return z.id;
+            return QString();
+        };
+        for (const layout::Page &p : c.activeLayout().pages) {
+            if (!p.variantOf.isEmpty() || std::ranges::none_of(p.zones, [](const layout::Zone &z) {
+                    return z.kind == u"menuGrid" && !z.props.value(u"popular"_s).toBool() && !z.props.value(u"search"_s).toBool()
+                           && z.props.value(u"family"_s).toString().isEmpty(); }))
+                continue;   // (the menu's page, not Popular's or Find's)
+            no = noOn(p.id);
+            if (no.isEmpty() && !p.templateId.isEmpty())
+                no = noOn(p.templateId);
+            if (!no.isEmpty()) {
+                page = p.id;
+                break;
+            }
+        }
+        REQUIRE_FALSE(no.isEmpty());
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{u"controller"_s, QVariant::fromValue(&c)}, {u"width"_s, 1920}, {u"height"_s, 1080}});
+        engine.loadFromModule("ViewTouch", "Main");
+        REQUIRE_FALSE(engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        REQUIRE(window);
+        REQUIRE(QTest::qWaitForWindowExposed(window));
+        REQUIRE(c.showPage(page));
+
+        // A sandwich-like item with choices, rung in (its choices done).
+        REQUIRE(pos.addItem(u"classic-burger"_s));
+        if (pos.choosingInfo()[u"active"_s].toBool()) {
+            for (const QVariant &g : pos.choosingInfo()[u"groups"_s].toList())
+                if (!g.toMap()[u"done"_s].toBool())
+                    pos.chooseOption(g.toMap()[u"id"_s].toString(), 0);
+            pos.finishChoosing();
+        }
+        REQUIRE(c.showPage(page));
+        QTest::qWait(30);
+
+        // The Mods tab shows its two modifiers.
+        c.setMenuCategory(u"mods"_s);
+        QTest::qWait(30);
+        const std::function<QQuickItem *(QQuickItem *)> grid = [&](QQuickItem *from) -> QQuickItem * {
+            for (QQuickItem *item : from->childItems()) {
+                if (item->isVisible() && QString::fromLatin1(item->metaObject()->className()).startsWith(u"WidgetMenuGrid"_s)
+                    && !item->property("popular").toBool() && !item->property("search").toBool())
+                    return item;   // (the menu's, not Popular's)
+                if (QQuickItem *hit = grid(item))
+                    return hit;
+            }
+            return nullptr;
+        };
+        QQuickItem *g = grid(window->contentItem());
+        REQUIRE(g);
+        CHECK(g->property("families").toStringList().contains(u"mods"_s));
+        QStringList names;
+        for (const QVariant &v : g->property("shown").toList())
+            names << v.toMap()[u"name"_s].toString();
+        CHECK(names == QStringList{u"Butter"_s, u"Tomato"_s});
+
+        // No on the Mods tab waits for a modifier there: no Choose page.
+        c.activate(no);
+        QTest::qWait(50);
+        CHECK(pos.pendingQualifier() == u"no"_s);
+        CHECK_FALSE(pos.choosingInfo()[u"active"_s].toBool());
+        // Butter touched: "No Butter" on the burger, the qualifier used up.
+        REQUIRE(pos.addItem(u"mod-Butter"_s));
+        CHECK(pos.pendingQualifier().isEmpty());
+        const QVariantMap last = pos.lines().last().toMap();
+        CHECK(last[u"name"_s].toString().contains(u"Burger"_s));
+        QStringList had;
+        for (const QVariant &m : last[u"modifiers"_s].toList())
+            had << m.toMap()[u"name"_s].toString();
+        CHECK(had.contains(u"No Butter"_s));
+        // Tomato, no qualifier: added as is.
+        REQUIRE(pos.addItem(u"mod-Tomato"_s));
+        had.clear();
+        for (const QVariant &m : pos.lines().last().toMap()[u"modifiers"_s].toList())
+            had << m.toMap()[u"name"_s].toString();
+        CHECK(had.contains(u"Tomato"_s));
+
+        // On another tab, No still opens the item's Choose page.
+        c.setMenuCategory(QString());
+        QTest::qWait(30);
+        c.activate(no);
+        QTest::qWait(100);
+        CHECK(pos.choosingInfo()[u"active"_s].toBool());
+    }
+}

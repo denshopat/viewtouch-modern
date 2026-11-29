@@ -2362,6 +2362,10 @@ void LayoutController::runAction(const Action &a, Done done)
             const QString q = pos_ ? pos_->pendingQualifier() : QString();
             if ((q != u"no" && q != u"lite" && q != u"side") || nav_.current() == rolePage(u"modifiers"_s))
                 return;
+            // A tuckshop's Mods tab showing: what's touched there is had that way.
+            for (const QVariant &v : pos_->menuCategories())
+                if (v.toMap().value(u"id"_s).toString() == menuCategory_ && v.toMap().value(u"modifiers"_s).toBool())
+                    return;
             qint64 line = 0;
             for (const QVariant &v : pos_->lines()) {
                 const QVariantMap l = v.toMap();

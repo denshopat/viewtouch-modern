@@ -445,7 +445,7 @@ bool PosService::deleteCategory(const QString &id)
     if (!require(perm::Manager, tr("Changing the menu")))
         return false;
     const MenuStep step(this, tr("Remove a category"));
-    const auto items = std::ranges::count_if(s_->menu, [&](const MenuItem &m) { return qs(m.family) == id && !m.isModifier; });
+    const auto items = std::ranges::count_if(s_->menu, [&](const MenuItem &m) { return qs(m.family) == id; });
     if (items > 0)
         return fail(tr("Move or remove its %n item(s) first.", nullptr, int(items)));
     std::vector<MenuCategory> list = s_->categories();
@@ -524,7 +524,7 @@ QVariantList PosService::menuProblems() const
         for (const std::string &p : c.periods)
             if (std::ranges::none_of(s_->settings.mealPeriods, [&](const MealPeriod &x) { return x.id == p; }))
                 problem(tr("%1 is on a meal period that isn't set up (%2).").arg(qs(c.name), qs(p)), {}, {}, qs(c.id));
-        if (std::ranges::none_of(s_->menu, [&](const MenuItem &m) { return m.family == c.id && !m.isModifier; }))
+        if (std::ranges::none_of(s_->menu, [&](const MenuItem &m) { return m.family == c.id; }))
             problem(tr("%1 has no items yet.").arg(qs(c.name)), {}, {}, qs(c.id), false);
     }
     return out;
