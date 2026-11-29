@@ -867,3 +867,31 @@ TEST_CASE("Tuckshop screen: the clock opens the Manager page", "[tuckshop][ui]")
     QTest::qWait(100);
     CHECK(c.pageId() == u"manager"_s);
 }
+
+TEST_CASE("Store start: an empty quick check left open is discarded, End of Day isn't held up", "[tuckshop][day]")
+{
+    app::PosData d = tuckshopData();
+    const auto check = [](std::int64_t id, core::CheckType type, bool withItem) {
+        core::Check c;
+        c.id = id;
+        c.type = type;
+        c.status = core::CheckStatus::Open;
+        if (withItem) {
+            core::OrderLine l;
+            l.id = 1;
+            l.name = "Water";
+            c.lines.push_back(l);
+        }
+        return c;
+    };
+    d.openChecks.push_back(check(1, core::CheckType::Quick, false));    // left on a screen at a restart
+    d.openChecks.push_back(check(2, core::CheckType::Quick, true));     // an order
+    d.openChecks.push_back(check(3, core::CheckType::DineIn, false));   // guests seated, not ordered yet
+    app::PosShared shared(std::move(d), nullptr);
+    app::PosService pos(&shared, u"Tuckshop"_s);
+    CHECK(shared.open.size() == 2);
+    CHECK_FALSE(shared.open.contains(1));
+    CHECK(shared.open.contains(2));
+    CHECK(shared.open.contains(3));
+    CHECK(pos.dayInfo()[u"blockers"_s].toStringList().contains(u"2 checks are still open"_s));
+}

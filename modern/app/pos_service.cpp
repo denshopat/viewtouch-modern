@@ -86,6 +86,17 @@ PosShared::PosShared(PosData data, PosSink *sink, QObject *parent)
         });
     for (Check &c : data.openChecks) {
         lastCheckId = std::max(lastCheckId, c.id);
+        // An empty quick / takeout / delivery check left open when the store
+        // stopped (a restart while it was on a screen): never really started,
+        // so discarded as putting it away would have (PosService::releaseCheck).
+        // Else End of Day counts it open while Orders, rightly, doesn't show it.
+        if (c.type != CheckType::DineIn && c.type != CheckType::Tab && c.lines.empty() && c.payments.empty()) {
+            c.status = CheckStatus::Discarded;
+            c.closedAt = now_();
+            if (sink)
+                sink->saveCheck(c);
+            continue;
+        }
         open.emplace(c.id, std::move(c));
     }
     for (const Check &c : closedToday)
