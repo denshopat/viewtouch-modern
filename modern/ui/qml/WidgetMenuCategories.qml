@@ -13,8 +13,10 @@ Item {
     readonly property string period: zone && zone.props && zone.props.period ? zone.props.period : ""
     readonly property string face: zone.st.font ?? Ui.font
     // With items, and on the menu at this meal (or all day).
-    // ♥ Mine first, once the person logged in has a few usuals.
-    readonly property var shown: ((pos && pos.myUsuals.length >= 4) ? [{ id: "♥", name: qsTr("♥ Mine"), color: "#7a2f55", mine: true }] : [])
+    // ♥ Mine first, once the person logged in has a few usuals (not in a
+    // tuckshop: volunteers ring up the kids' orders, so it repeats Popular).
+    readonly property bool tuckshop: !!(pos && pos.service && pos.service.tuckshop)
+    readonly property var shown: ((pos && !tuckshop && pos.myUsuals.length >= 4) ? [{ id: "♥", name: qsTr("♥ Mine"), color: "#7a2f55", mine: true }] : [])
         .concat((pos ? pos.menuCategories : []).filter(c =>
         c.count > 0 && (period !== "" ? (c.periods.length === 0 || c.periods.includes(period)) : c.now)))
     readonly property bool phone: zone && zone.controller ? zone.controller.formFactor === "phone" : false

@@ -37,8 +37,9 @@ Item {
         return out.slice(0, Math.max(12, items.filter(i => i.favorite).length))
     }
     // ♥ Mine: what the person logged in orders most (their regulars' usual
-    // drinks, the specials they push); once there are a few.
-    readonly property var mine: (pos ? pos.myUsuals : []).map(id => items.find(i => i.id === id)).filter(i => i !== undefined)
+    // drinks, the specials they push); once there are a few. Not in a
+    // tuckshop (see WidgetMenuCategories).
+    readonly property var mine: (pos && !(pos.service && pos.service.tuckshop) ? pos.myUsuals : []).map(id => items.find(i => i.id === id)).filter(i => i !== undefined)
     readonly property var families: (favorites.length ? ["★"] : []).concat(mine.length >= 4 ? ["♥"] : [])
                                     .concat(categories.map(c => c.id))
     readonly property bool special: family === "★" || family === "♥"

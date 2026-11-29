@@ -13,6 +13,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPointingDevice>
+#include <algorithm>
 #include <functional>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -626,4 +627,73 @@ TEST_CASE("Order screen: + Name typed and saved with a finger", "[tuckshop][ui][
     tapItem(named(root, u"whoSave"_s));
     QTest::qWait(150);
     CHECK(pos.checkInfo()[u"pager"_s].toInt() == 7);
+}
+
+// ♥ Mine (what the one at the till rings up most) is a server's: in a
+// tuckshop the volunteers ring up the children's orders, so it would only
+// repeat Popular and take a category's place on the menu.
+TEST_CASE("Tuckshop screen: no ♥ Mine on the menu", "[tuckshop][ui]")
+{
+    for (const bool tuckshop : {true, false}) {
+        INFO((tuckshop ? "tuckshop" : "food truck"));
+        auto l = test::loadTestLayout();
+        REQUIRE(l);
+        app::PosData d = tuckshopData();
+        if (!tuckshop)
+            d.settings.serviceMode = "foodTruck";
+        app::PosShared shared(std::move(d), nullptr);
+        app::PosService pos(&shared, u"Tuckshop"_s);
+        LayoutController c(*l);
+        c.setMealPeriod(u"lunch"_s);
+        c.setPos(&pos);
+        // Usuals enough for ♥ Mine anywhere else: four items, twice each.
+        for (const char *i : {"classic-burger", "water", "soda", "fries", "draft-beer"}) {
+            pos.setNextQuantity(2);
+            REQUIRE(pos.addItem(QString::fromLatin1(i)));
+            if (pos.choosingInfo()[u"active"_s].toBool()) {   // (an item's choices: the first of each)
+                for (const QVariant &g : pos.choosingInfo()[u"groups"_s].toList())
+                    if (!g.toMap()[u"done"_s].toBool())
+                        pos.chooseOption(g.toMap()[u"id"_s].toString(), 0);
+                pos.finishChoosing();
+            }
+        }
+        REQUIRE(pos.myUsuals().size() >= 4);
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{u"controller"_s, QVariant::fromValue(&c)}, {u"width"_s, 1920}, {u"height"_s, 1080}});
+        engine.loadFromModule("ViewTouch", "Main");
+        REQUIRE_FALSE(engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        REQUIRE(window);
+        REQUIRE(QTest::qWaitForWindowExposed(window));
+        // The menu's widgets on the pages that have them.
+        const std::function<QQuickItem *(QQuickItem *, const char *)> widget = [&](QQuickItem *from, const char *type) -> QQuickItem * {
+            for (QQuickItem *item : from->childItems()) {
+                if (item->isVisible() && QString::fromLatin1(item->metaObject()->className()).startsWith(QLatin1StringView(type)))
+                    return item;
+                if (QQuickItem *hit = widget(item, type))
+                    return hit;
+            }
+            return nullptr;
+        };
+        int grids = 0, panels = 0;
+        for (const layout::Page &p : c.activeLayout().pages) {
+            const bool grid = std::ranges::any_of(p.zones, [](const layout::Zone &z) { return z.kind == u"menuGrid"; });
+            const bool panel = std::ranges::any_of(p.zones, [](const layout::Zone &z) { return z.kind == u"menuCategories"; });
+            if ((!grid && !panel) || !p.variantOf.isEmpty() || !c.showPage(p.id))
+                continue;
+            QTest::qWait(30);
+            INFO(p.id.toStdString());
+            if (QQuickItem *g = grid ? widget(window->contentItem(), "WidgetMenuGrid") : nullptr) {
+                ++grids;
+                CHECK(g->property("families").toStringList().contains(u"♥"_s) == !tuckshop);
+            }
+            if (QQuickItem *m = panel ? widget(window->contentItem(), "WidgetMenuCategories") : nullptr) {
+                ++panels;
+                const QVariantList shown = m->property("shown").toList();
+                CHECK(std::ranges::any_of(shown, [](const QVariant &v) { return v.toMap()[u"id"_s].toString() == u"♥"_s; }) == !tuckshop);
+            }
+        }
+        CHECK(grids > 0);
+        CHECK(panels > 0);
+    }
 }
