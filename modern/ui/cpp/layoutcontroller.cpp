@@ -2785,6 +2785,7 @@ void LayoutController::refresh()
             {ZoneModel::ShapeRole, shape},
             {ZoneModel::BehaviorRole, z.behavior},
             {ZoneModel::ZoneEnabledRole, z.enabled && !soldOut},
+            {ZoneModel::HasActionsRole, !z.actions.isEmpty()},
             {ZoneModel::InheritedRole, pz.inherited},
             {ZoneModel::CurrentRole, current},
             {ZoneModel::HotkeyRole, z.hotkey},

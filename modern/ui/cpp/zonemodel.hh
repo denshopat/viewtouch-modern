@@ -38,6 +38,7 @@ public:
         ShowWhenRole,  // show/hide rules (zone "showWhen"): see ZoneItem.qml
         ItemIdRole,    // the menu item it orders (its first action), for "5 left"
         RotationRole,  // turned, in degrees clockwise (zone "rotation")
+        HasActionsRole,   // it does something when touched (a clock that opens a page)
     };
 
     using Row = QHash<int, QVariant>;

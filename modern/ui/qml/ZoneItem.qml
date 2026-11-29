@@ -15,6 +15,7 @@ Item {
     required property string shape
     required property string behavior
     required property bool zoneEnabled
+    required property bool hasActions
     required property bool inherited
     required property bool current
     required property string imagePath
@@ -244,8 +245,10 @@ Item {
         "adminPanel", "reportView", "drawerPanel", "endOfDay", "splitCheck", "kitchenDisplay", "customerInfo",
         "customerLookup", "giftCard", "waitlist", "schedule", "factoryReset", "legacyImport", "tablesSetup", "messageComposer", "network", "receiveDelivery", "stockCount", "wasteLog", "storeCheck", "prepLabels", "checkSearch", "orderLater", "menuGrid", "menuCategories", "menuBuilder", "timeClock", "dashboard", "checklist", "hostStand", "busList", "prepCounts", "returnPicker", "deliveryBoard", "decor", "floorPlan", "tableKey", "truckOrders"]
     readonly property bool hasWidget: isWidget && builtWidgets.includes(kind)
+    // (A clock given something to do too: it has no touch of its own, so it
+    // can be a button, e.g. the counter screen's opens the Manager page.)
     readonly property bool interactive: zoneEnabled && behavior !== "passthrough"
-                                        && (kind === "button" || kind === "image")
+                                        && (kind === "button" || kind === "image" || (kind === "clock" && hasActions))
 
     property bool toggled: false
     property bool armed: false      // "double": first touch

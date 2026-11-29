@@ -841,13 +841,29 @@ TEST_CASE("Tuckshop screen: the clock opens the Manager page", "[tuckshop][ui]")
     app::PosShared shared(tuckshopData(), nullptr);
     app::PosService pos(&shared, u"Tuckshop"_s);
     LayoutController c(*l);
+    c.setMealPeriod(u"lunch"_s);
     c.setPos(&pos);
     REQUIRE(pos.loginWithPin(u"1234"_s));   // a manager on
-    REQUIRE(c.showPage(u"menu-all"_s));
     const layout::Page *t = c.activeLayout().page(u"order-template-truck"_s);   // the counter's top row
     REQUIRE(t);
-    REQUIRE(std::ranges::any_of(t->zones, [](const layout::Zone &z) { return z.id == u"top-clock" && z.kind == u"clock"; }));
-    c.activate(u"top-clock"_s);
+    const layout::Zone *clock = t->zone(u"top-clock"_s);
+    REQUIRE(clock);
+    REQUIRE(clock->kind == u"clock");
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{u"controller"_s, QVariant::fromValue(&c)}, {u"width"_s, 1920}, {u"height"_s, 1080}});
+    engine.loadFromModule("ViewTouch", "Main");
+    REQUIRE_FALSE(engine.rootObjects().isEmpty());
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    REQUIRE(window);
+    REQUIRE(QTest::qWaitForWindowExposed(window));
+    REQUIRE(c.showPage(u"menu-all"_s));
     QTest::qWait(50);
+    // A finger on the clock (the till is a touch screen; the canvas is the window here).
+    const QPoint at(int(clock->rect.x() + clock->rect.width() / 2), int(clock->rect.y() + clock->rect.height() / 2));
+    QPointingDevice *finger = QTest::createTouchDevice();
+    QTest::touchEvent(window, finger).press(0, at, window);
+    QTest::qWait(30);
+    QTest::touchEvent(window, finger).release(0, at, window);
+    QTest::qWait(100);
     CHECK(c.pageId() == u"manager"_s);
 }
