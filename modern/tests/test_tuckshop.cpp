@@ -632,7 +632,7 @@ TEST_CASE("Order screen: + Name typed and saved with a finger", "[tuckshop][ui][
 // ♥ Mine (what the one at the till rings up most) is a server's: in a
 // tuckshop the volunteers ring up the children's orders, so it would only
 // repeat Popular and take a category's place on the menu.
-TEST_CASE("Tuckshop screen: no ♥ Mine on the menu", "[tuckshop][ui]")
+TEST_CASE("Tuckshop screen: no ♥ Mine or ★ Favorites on the menu", "[tuckshop][ui]")
 {
     for (const bool tuckshop : {true, false}) {
         INFO((tuckshop ? "tuckshop" : "food truck"));
@@ -686,6 +686,7 @@ TEST_CASE("Tuckshop screen: no ♥ Mine on the menu", "[tuckshop][ui]")
             if (QQuickItem *g = grid ? widget(window->contentItem(), "WidgetMenuGrid") : nullptr) {
                 ++grids;
                 CHECK(g->property("families").toStringList().contains(u"♥"_s) == !tuckshop);
+                CHECK(g->property("families").toStringList().contains(u"★"_s) == !tuckshop);
             }
             if (QQuickItem *m = panel ? widget(window->contentItem(), "WidgetMenuCategories") : nullptr) {
                 ++panels;

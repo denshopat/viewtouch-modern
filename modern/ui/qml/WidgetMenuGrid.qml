@@ -40,7 +40,10 @@ Item {
     // drinks, the specials they push); once there are a few. Not in a
     // tuckshop (see WidgetMenuCategories).
     readonly property var mine: (pos && !(pos.service && pos.service.tuckshop) ? pos.myUsuals : []).map(id => items.find(i => i.id === id)).filter(i => i !== undefined)
-    readonly property var families: (favorites.length ? ["★"] : []).concat(mine.length >= 4 ? ["♥"] : [])
+    // ★ Favorites: not in a tuckshop either (its Popular page has them, and
+    // the tabs need the room).
+    readonly property var families: (favorites.length && !(pos && pos.service && pos.service.tuckshop) ? ["★"] : [])
+                                    .concat(mine.length >= 4 ? ["♥"] : [])
                                     .concat(categories.map(c => c.id))
     readonly property bool special: family === "★" || family === "♥"
     // The category being shown: the one touched on the menu screen.
