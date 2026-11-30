@@ -1195,9 +1195,13 @@ bool PosService::setGratuity(std::int64_t percentBp)
 QVariantMap PosService::dayInfoNow() const
 {
     QStringList blockers;
-    if (!s_->open.empty())
-        blockers << (s_->open.size() == 1 ? tr("1 check is still open")
-                                       : tr("%1 checks are still open").arg(s_->open.size()));
+    // An empty order nobody else has open isn't one: End of Day clears it.
+    const auto openCount = std::ranges::count_if(s_->open, [this](const auto &kv) {
+        return !neverStarted(kv.second) || !lockHolder(kv.first).isEmpty();
+    });
+    if (openCount > 0)
+        blockers << (openCount == 1 ? tr("1 check is still open")
+                                    : tr("%1 checks are still open").arg(openCount));
     for (const DrawerSession &d : s_->drawers) {
         if (d.open())
             blockers << tr("%1 has not been counted").arg(qs(d.name));
@@ -1278,6 +1282,16 @@ bool PosService::endOfDay()
 {
     if (!require(perm::Manager, tr("End of day")))
         return false;
+    // Empty orders (nothing on them, nothing paid) don't hold up the day:
+    // cleared, as putting them away would have. One on another screen stays.
+    if (const Check *c = current(); c && neverStarted(*c))
+        releaseCheck();
+    std::vector<std::int64_t> empty;
+    for (const auto &[id, c] : s_->open)
+        if (neverStarted(c))
+            empty.push_back(id);
+    for (std::int64_t id : empty)
+        discardIfNeverStarted(id);
     // Practice checks left open don't hold up the day.
     for (auto it = s_->open.begin(); it != s_->open.end();) {
         if (it->second.training && !s_->lockedBy.contains(it->first)) {

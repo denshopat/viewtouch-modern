@@ -657,6 +657,10 @@ public:
     bool newTableCheck();
     // A bar tab under this name (empty: the name typed on the keyboard).
     bool openTab(const QString &name = {});
+    // An empty takeout / delivery / quick check (nothing on it, nothing paid)
+    // was never really started: put away, it's discarded, not left open.
+    // (An empty table or tab stays: the guests may be seated before they order.)
+    static bool neverStarted(const core::Check &c);
     void releaseCheck();
 
     bool addItem(const QString &idOrName);
@@ -1645,6 +1649,8 @@ private:
     std::int64_t now() const { return s_->now(); }
     bool lockCheck(std::int64_t checkId);   // false: open on another terminal
     void unlockCheck(std::int64_t checkId);
+    // That check, discarded if it was never started (and nobody else has it open).
+    bool discardIfNeverStarted(std::int64_t checkId);
     QString lockHolder(std::int64_t checkId) const;
     QString dueText(std::int64_t at) const;                 // "6:30 PM", "tomorrow 6:30 PM"
     bool waitingForLater(const core::Check &c) const;       // not the kitchen's yet

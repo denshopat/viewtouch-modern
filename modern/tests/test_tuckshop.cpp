@@ -895,3 +895,70 @@ TEST_CASE("Store start: an empty quick check left open is discarded, End of Day 
     CHECK(shared.open.contains(3));
     CHECK(pos.dayInfo()[u"blockers"_s].toStringList().contains(u"2 checks are still open"_s));
 }
+
+TEST_CASE("An empty order isn't left open when another order is opened", "[tuckshop][day]")
+{
+    app::PosShared shared(tuckshopData(), nullptr);
+    app::PosService pos(&shared, u"Tuckshop"_s);
+    REQUIRE(pos.addItem(u"soda"_s));   // #1, something on it
+    const qint64 first = pos.checkInfo()[u"id"_s].toLongLong();
+    pos.releaseCheck();
+    REQUIRE(pos.startCheck(core::CheckType::Quick));   // the next order, nothing on it yet
+    const qint64 empty = pos.checkInfo()[u"id"_s].toLongLong();
+    REQUIRE(shared.open.contains(empty));
+    REQUIRE(pos.openCheck(first));   // Orders → #1
+    CHECK_FALSE(shared.open.contains(empty));
+    CHECK(shared.open.contains(first));
+    // Starting another order from #1 leaves #1 alone (it has an item).
+    REQUIRE(pos.startCheck(core::CheckType::Quick));
+    CHECK(shared.open.contains(first));
+}
+
+TEST_CASE("Void on an empty order clears it", "[tuckshop][day]")
+{
+    app::PosShared shared(tuckshopData(), nullptr);
+    app::PosService pos(&shared, u"Tuckshop"_s);
+    REQUIRE(pos.startCheck(core::CheckType::Quick));
+    const qint64 empty = pos.checkInfo()[u"id"_s].toLongLong();
+    QStringList notices;
+    QObject::connect(&pos, &app::PosService::notice, [&](const QString &n) { notices << n; });
+    CHECK(pos.voidItem());
+    CHECK_FALSE(shared.open.contains(empty));
+    CHECK(notices.join(u'|').contains(u"cleared"_s));
+    // The screen takes the next order.
+    REQUIRE(pos.addItem(u"soda"_s));
+    // An order with something on it: Void voids the item, the order stays.
+    const qint64 next = pos.checkInfo()[u"id"_s].toLongLong();
+    pos.voidItem();
+    CHECK(shared.open.contains(next));
+}
+
+TEST_CASE("End of Day clears empty orders; one on another screen still holds it up", "[tuckshop][day]")
+{
+    app::PosShared shared(tuckshopData(), nullptr);
+    app::PosService pos(&shared, u"Tuckshop"_s);
+    app::PosService office(&shared, u"Office"_s);
+    REQUIRE(pos.loginWithPin(u"1234"_s));
+    // An empty order nobody has on a screen any more (#11 on 30 Nov 2026).
+    core::Check left;
+    left.id = ++shared.lastCheckId;
+    left.type = core::CheckType::Quick;
+    left.status = core::CheckStatus::Open;
+    const qint64 lost = left.id;
+    shared.open.emplace(lost, left);
+    REQUIRE(pos.startCheck(core::CheckType::Quick));
+    const qint64 mine = pos.checkInfo()[u"id"_s].toLongLong();   // this screen's, empty too
+    REQUIRE(office.loginWithPin(u"1234"_s));
+    REQUIRE(office.startCheck(core::CheckType::Quick));   // another screen's
+    const qint64 theirs = office.checkInfo()[u"id"_s].toLongLong();
+
+    CHECK(pos.dayInfo()[u"blockers"_s].toStringList().contains(u"1 check is still open"_s));
+    CHECK_FALSE(pos.endOfDay());
+    CHECK_FALSE(shared.open.contains(lost));
+    CHECK_FALSE(shared.open.contains(mine));
+    CHECK(shared.open.contains(theirs));
+
+    office.releaseCheck();
+    CHECK(pos.dayInfo()[u"blockers"_s].toStringList().isEmpty());
+    CHECK(pos.endOfDay());
+}

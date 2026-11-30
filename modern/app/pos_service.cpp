@@ -90,7 +90,7 @@ PosShared::PosShared(PosData data, PosSink *sink, QObject *parent)
         // stopped (a restart while it was on a screen): never really started,
         // so discarded as putting it away would have (PosService::releaseCheck).
         // Else End of Day counts it open while Orders, rightly, doesn't show it.
-        if (c.type != CheckType::DineIn && c.type != CheckType::Tab && c.lines.empty() && c.payments.empty()) {
+        if (PosService::neverStarted(c)) {
             c.status = CheckStatus::Discarded;
             c.closedAt = now_();
             if (sink)
@@ -1271,8 +1271,10 @@ bool PosService::startCheck(CheckType type)
 
     const auto id = c.id;
     s_->open.emplace(id, std::move(c));
-    if (currentId_ != 0)
+    if (currentId_ != 0) {
         unlockCheck(currentId_);
+        discardIfNeverStarted(currentId_);
+    }
     lockCheck(id);
     currentId_ = id;
     selectedLine_ = 0;
@@ -1309,8 +1311,10 @@ bool PosService::openCheck(std::int64_t checkId)
         return false;
     if (const QString holder = lockHolder(checkId); !holder.isEmpty())
         return fail(tr("%1 is open on %2.").arg(qs(s_->open.at(checkId).label), holder));
-    if (currentId_ != 0 && currentId_ != checkId)
+    if (currentId_ != 0 && currentId_ != checkId) {
         unlockCheck(currentId_);
+        discardIfNeverStarted(currentId_);   // the empty order left behind: not left open
+    }
     lockCheck(checkId);
     currentId_ = checkId;
     seat_ = 0;
@@ -1325,23 +1329,31 @@ bool PosService::openCheck(std::int64_t checkId)
     return true;
 }
 
+bool PosService::neverStarted(const Check &c)
+{
+    return c.type != CheckType::DineIn && c.type != CheckType::Tab && c.lines.empty() && c.payments.empty();
+}
+
+bool PosService::discardIfNeverStarted(std::int64_t checkId)
+{
+    const auto it = s_->open.find(checkId);
+    if (it == s_->open.end() || !neverStarted(it->second) || !lockHolder(checkId).isEmpty())
+        return false;
+    it->second.status = CheckStatus::Discarded;
+    it->second.closedAt = now();
+    if (s_->sink)
+        s_->sink->saveCheck(it->second);
+    s_->open.erase(it);
+    return true;
+}
+
 void PosService::releaseCheck()
 {
     if (currentId_ == 0 && pendingTable_.isEmpty() && checkFilter_.isEmpty())
         return;
     checkFilter_.clear();
-    // An empty takeout / delivery / quick check that is put away was never
-    // really started: discard it instead of leaving it open. (An empty table
-    // check stays: the guests may be seated before they order.)
-    if (Check *c = current(); c && c->type != CheckType::DineIn && c->type != CheckType::Tab && c->lines.empty()
-                              && c->payments.empty()) {
-        c->status = CheckStatus::Discarded;
-        c->closedAt = now();
-        if (s_->sink)
-            s_->sink->saveCheck(*c);
-        s_->open.erase(c->id);
-    }
     unlockCheck(currentId_);
+    discardIfNeverStarted(currentId_);
     currentId_ = 0;
     seat_ = 0;
     course_ = 1;
@@ -1593,6 +1605,13 @@ bool PosService::voidItem()
             if (!it->voided)
                 l = &*it;
         }
+    }
+    if (!l && neverStarted(*c)) {
+        // An empty order: Void clears it, and the screen is ready for the next.
+        const QString label = qs(c->label);
+        releaseCheck();
+        emit notice(tr("Empty order %1 cleared").arg(label));
+        return true;
     }
     if (!l)
         return fail(tr("Nothing to void."));
