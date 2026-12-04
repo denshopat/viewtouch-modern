@@ -550,16 +550,18 @@ Layout Layout::standIn(const QString &service, const QString &style) const
         *base = shown;
         if (!v.contentArea.isEmpty() && v.contentArea != from)
             reframed.insert(base->id, {from, v.contentArea});
-        // The version's own phone version stands in for the page's on phones.
-        if (const Page *vp = variantFor(v.id, u"phone"_s)) {
-            Page phone = *vp;
-            phone.variantOf = base->id;
-            if (const Page *bp = variantFor(base->id, u"phone"_s)) {
-                phone.id = bp->id;
-                phone.name = bp->name;
-                *out.page(bp->id) = phone;
-            } else {
-                *out.page(vp->id) = phone;
+        // The version's own phone (and 4:3) version stands in for the page's on those screens.
+        for (const QString ff : {u"phone"_s, u"fourThree"_s}) {
+            if (const Page *vp = variantFor(v.id, ff)) {
+                Page screen = *vp;
+                screen.variantOf = base->id;
+                if (const Page *bp = variantFor(base->id, ff)) {
+                    screen.id = bp->id;
+                    screen.name = bp->name;
+                    *out.page(bp->id) = screen;
+                } else {
+                    *out.page(vp->id) = screen;
+                }
             }
         }
     }

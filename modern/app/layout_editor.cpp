@@ -663,7 +663,8 @@ QString LayoutEditor::makeFourThreeVersion(const QString &pageId, QString *why)
     const Page *page = layout_.page(pageId);
     if (!page)
         return fail(u"No such page."_s);
-    if (!page->variantOf.isEmpty())
+    // (A way of serving's version, the food truck's order screen, can have one.)
+    if (!page->variantOf.isEmpty() && (page->service.isEmpty() || !page->formFactor.isEmpty()))
         return fail(u"This page is a version of another page itself."_s);
     const QString ff = QString::fromUtf16(layout::FourThree);
     if (layout_.variantFor(pageId, ff))

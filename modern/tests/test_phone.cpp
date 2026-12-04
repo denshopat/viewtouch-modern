@@ -607,3 +607,41 @@ TEST_CASE("4:3 or not: from the screen's shape, or per terminal", "[fourThree][u
     c.windowResized(1920, 1080);
     CHECK(c.formFactor() == u"fourThree"_s);
 }
+
+TEST_CASE("4:3 versions: a food truck's order screen (a way of serving's version) has its own", "[fourThree][truck]")
+{
+    EditorController e(seedLayout());
+    REQUIRE(e.layout().page(u"order-template-truck"_s));
+    e.setPageId(u"order-template-truck"_s);
+    REQUIRE(e.makeFourThreeVersion());
+    const layout::Page *v = e.layout().variantFor(u"order-template-truck"_s, u"fourThree"_s);
+    REQUIRE(v);
+    CHECK(e.layout().validate().filter(v->id).isEmpty());
+
+    app::PosData d = test::seedPosData();
+    d.settings.serviceMode = "foodTruck";
+    PosService pos(d, nullptr);
+    LayoutController c(e.layout());
+    c.setMealPeriod(u"lunch"_s);
+    c.setPos(&pos);
+    REQUIRE(pos.loginWithPin(u"1234"_s));
+    REQUIRE(pos.startCheck(core::CheckType::Takeout));
+    c.setFormFactorOverride(u"fourThree"_s);
+    c.setViewAspect(768.0 / 1024.0);
+    // The order screen's menu, in the truck's 4:3 version.
+    QString items;
+    for (const layout::Page &p : e.layout().pages)
+        if (p.kind == u"index" && p.variantOf.isEmpty() && p.service.isEmpty() && p.inStyle.isEmpty()
+            && !p.templateId.isEmpty() && c.jumpTo(p.id)) {
+            items = p.id;
+            break;
+        }
+    REQUIRE(!items.isEmpty());
+    CHECK(c.canvasSize() == QSize(1440, 1080));
+    CHECK(shownRect(c, u"flow-pay"_s) == v->zone(u"flow-pay"_s)->rect);
+    // A standard screen: the truck's page as designed.
+    c.setFormFactorOverride(u"standard"_s);
+    c.setViewAspect(1080.0 / 1920.0);
+    CHECK(c.canvasSize() == QSize(1920, 1080));
+    CHECK(shownRect(c, u"flow-pay"_s) == e.layout().page(u"order-template-truck"_s)->zone(u"flow-pay"_s)->rect);
+}
