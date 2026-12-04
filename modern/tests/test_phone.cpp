@@ -442,7 +442,7 @@ TEST_CASE("A 4:3 register: standard pages fill the screen, nothing covers anythi
         return out;
     };
 
-    QStringList covered, past, changedAt169;
+    QStringList covered, past, changedAt169, unfilled;
     int filled = 0;
     for (const layout::Page &p : l.pages) {
         if (p.formFactor == u"phone" || !p.service.isEmpty() || p.kind == u"template" || p.kind == u"library")
@@ -456,6 +456,8 @@ TEST_CASE("A 4:3 register: standard pages fill the screen, nothing covers anythi
         const QSize canvas = c.canvasSize();
         if (canvas.height() > designed.height())
             ++filled;
+        else if (c.zones()->rowCount() > 0)
+            unfilled << p.id;
         // Never taller than the screen (that would shrink it again).
         CHECK(canvas.height() <= int(std::lround(canvas.width() * 0.75)) + 1);
 
@@ -496,7 +498,9 @@ TEST_CASE("A 4:3 register: standard pages fill the screen, nothing covers anythi
     INFO("covered: " << covered.join(u", "_s).toStdString());
     INFO("past the edge: " << past.join(u", "_s).toStdString());
     INFO("changed on 16:9: " << changedAt169.join(u", "_s).toStdString());
+    INFO("still with bands: " << unfilled.join(u", "_s).toStdString());
     CHECK(filled > 0);
+    CHECK(unfilled.isEmpty());
     CHECK(covered.isEmpty());
     CHECK(past.isEmpty());
     CHECK(changedAt169.isEmpty());

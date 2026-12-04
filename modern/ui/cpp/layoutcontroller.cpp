@@ -895,6 +895,19 @@ void LayoutController::fitToScreen(Shown &s) const
         }
         s.canvas.setHeight(s.canvas.height() + extra);
     }
+    // A standard page with nothing to grow (Manager's grid of keys) on a
+    // taller screen: the whole page a little taller instead of bands above
+    // and below (the keys taller, the words their size).
+    if (formFactor_ != u"phone" && !main && extra >= 8) {
+        const double f = double(target) / s.canvas.height();
+        for (const Layout::PlacedZone &pz : s.zones) {
+            const QRect r = s.fitted.value(pz.zone, rectOf(pz.zone));
+            const int top = int(std::lround(r.top() * f));
+            s.fitted.insert(pz.zone, QRect(r.left(), top, r.width(), int(std::lround((r.bottom() + 1) * f)) - top));
+        }
+        s.canvas.setHeight(target);
+        return;
+    }
     // A little still over: the whole page a little shorter (keys stay a finger tall).
     const int over = s.canvas.height() - target;
     if (over >= 8 && over <= s.canvas.height() * 12 / 100) {
