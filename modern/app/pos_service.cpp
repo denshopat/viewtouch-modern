@@ -1185,10 +1185,12 @@ void PosService::textKey(const QString &key)
 
 void PosService::clearEntry()
 {
-    if (entry_.isEmpty() && text_.isEmpty())
+    // (And a PIN half typed: the login page's Back to Ordering leaves none behind.)
+    if (entry_.isEmpty() && text_.isEmpty() && pin_.isEmpty())
         return;
     entry_.clear();
     text_.clear();
+    pin_.clear();
     emit entryChanged();
 }
 

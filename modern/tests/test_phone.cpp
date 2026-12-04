@@ -645,3 +645,29 @@ TEST_CASE("4:3 versions: a food truck's order screen (a way of serving's version
     CHECK(c.canvasSize() == QSize(1920, 1080));
     CHECK(shownRect(c, u"flow-pay"_s) == e.layout().page(u"order-template-truck"_s)->zone(u"flow-pay"_s)->rect);
 }
+
+TEST_CASE("Login: Back to Ordering clears the PIN typed so far and goes back", "[ui][login]")
+{
+    // Its first action, clearEntry, wasn't one the screen passed on: "'clearEntry' is not available yet".
+    for (const std::string mode : {"", "foodTruck"}) {   // the login page, and the truck's version of it
+        const QString login = u"login"_s;
+        const layout::Layout l = seedLayout();
+        app::PosData d = test::seedPosData();
+        if (!mode.empty())
+            d.settings.serviceMode = mode;
+        PosService pos(d, nullptr);
+        LayoutController c(l);
+        c.setPos(&pos);
+        REQUIRE(c.jumpTo(login));
+        if (!shownIds(c).contains(u"back-to-order"_s))
+            continue;
+        pos.pinKey(u"1"_s);
+        pos.pinKey(u"2"_s);
+        REQUIRE(pos.pinLength() == 2);
+        c.activate(u"back-to-order"_s);
+        QCoreApplication::processEvents();
+        INFO(mode << ": " << c.statusText().toStdString());
+        CHECK_FALSE(c.statusText().contains(u"not available"_s));
+        CHECK(pos.pinLength() == 0);
+    }
+}
