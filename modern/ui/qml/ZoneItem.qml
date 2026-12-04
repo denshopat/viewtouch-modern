@@ -213,7 +213,8 @@ Item {
     // The screen it is on: the one being edited (Standard | Phone) in the editor.
     readonly property string shownScreen: !controller ? ""
         : controller.editing && controller.editor
-          ? (controller.editor.revision >= 0 && controller.editor.screens.isPhone ? "phone" : "standard")
+          ? (controller.editor.revision >= 0 && controller.editor.screens.isPhone ? "phone"
+             : controller.editor.revision >= 0 && controller.editor.screens.isFourThree ? "fourThree" : "standard")
           : controller.formFactor
     // Its "Show only when" rules hold now.
     readonly property bool ruleShows: {
@@ -231,7 +232,9 @@ Item {
         if (r.check === "none" && open) return false
         if (r.checkType && (!open || p.check.type !== r.checkType)) return false
         if (r.mealPeriod && (!controller || controller.mealPeriod !== r.mealPeriod)) return false
-        if (r.screen && (!controller || shownScreen !== r.screen)) return false
+        // (A 4:3 screen is a standard one too: Manager's group headings.)
+        if (r.screen && (!controller || (shownScreen !== r.screen && !(r.screen === "standard" && shownScreen === "fourThree"))))
+            return false
         if (r.service && !r.service.split(",").includes((p && p.service && p.service.mode) || "restaurant")) return false
         if (r.numbers !== undefined && r.numbers !== !!(p && p.service && p.service.numbers)) return false
         if (r.rush !== undefined && r.rush !== !!(p && p.service && p.service.rush)) return false
