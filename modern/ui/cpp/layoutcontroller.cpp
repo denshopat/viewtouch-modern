@@ -804,7 +804,8 @@ void LayoutController::setViewAspect(double aspect)
     if (std::abs(aspect - viewAspect_) < 0.005)
         return;
     viewAspect_ = aspect;
-    if (formFactor_ == u"phone" && !editing()) {
+    // (A standard screen taller than its pages, a 4:3 register, fits them too: shown().)
+    if (!editing()) {
         refresh();
         emit pageChanged();
     }
@@ -923,6 +924,12 @@ LayoutController::Shown LayoutController::shown() const
         return phone;
     }
     s.zones = l.effectiveZones(id);
+    // A screen taller than the page (a 4:3 register showing 16:9 pages): the
+    // check takes the extra height, as on a phone, instead of bands above
+    // and below. Wider screens and the editor keep the page as designed.
+    if (page && !editing() && viewAspect_ > 0 && s.canvas.width() > 0
+        && s.canvas.width() * viewAspect_ > s.canvas.height() + 8)
+        fitToScreen(s);
     return s;
 }
 

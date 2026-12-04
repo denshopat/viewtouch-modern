@@ -415,3 +415,89 @@ TEST_CASE("A Stripe reader's 16:9 screen: nothing on a phone page covers anythin
     CHECK(covered.isEmpty());
     CHECK(tooShort.isEmpty());
 }
+
+TEST_CASE("A 4:3 register: standard pages fill the screen, nothing covers anything else", "[phone][fourThree]")
+{
+    // A 1024 x 768 all-in-one (the Senor) showing pages made 16:9: the check
+    // takes the extra height instead of bands above and below. A 16:9
+    // screen keeps every page exactly as designed.
+    const layout::Layout l = seedLayout();
+    PosService pos(test::seedPosData(), nullptr);
+    LayoutController c(l);
+    c.setMealPeriod(u"lunch"_s);
+    c.setPos(&pos);
+    REQUIRE(pos.loginWithPin(u"1234"_s));
+    REQUIRE(pos.startCheck(core::CheckType::Takeout));
+    c.setFormFactorOverride(u"standard"_s);
+
+    const auto zonesNow = [&] {
+        QMap<QString, QRect> out;
+        ZoneModel *m = c.zones();
+        for (int r = 0; r < m->rowCount(); ++r) {
+            const QModelIndex i = m->index(r);
+            out.insert(m->data(i, ZoneModel::ZoneIdRole).toString(),
+                       QRect(m->data(i, ZoneModel::ZoneXRole).toInt(), m->data(i, ZoneModel::ZoneYRole).toInt(),
+                             m->data(i, ZoneModel::ZoneWRole).toInt(), m->data(i, ZoneModel::ZoneHRole).toInt()));
+        }
+        return out;
+    };
+
+    QStringList covered, past, changedAt169;
+    int filled = 0;
+    for (const layout::Page &p : l.pages) {
+        if (p.formFactor == u"phone" || !p.service.isEmpty() || p.kind == u"template" || p.kind == u"library")
+            continue;
+        c.setViewAspect(1080.0 / 1920.0);
+        if (!c.jumpTo(p.id))
+            continue;
+        const QSize designed = c.canvasSize();
+        const QMap<QString, QRect> asDesigned = zonesNow();
+        c.setViewAspect(768.0 / 1024.0);
+        const QSize canvas = c.canvasSize();
+        if (canvas.height() > designed.height())
+            ++filled;
+        // Never taller than the screen (that would shrink it again).
+        CHECK(canvas.height() <= int(std::lround(canvas.width() * 0.75)) + 1);
+
+        ZoneModel *m = c.zones();
+        struct Shown { QString id; QRect rect; };
+        QList<Shown> shown;
+        for (int r = 0; r < m->rowCount(); ++r) {
+            const QModelIndex i = m->index(r);
+            const QString kind = m->data(i, ZoneModel::KindRole).toString();
+            const QRect rect(m->data(i, ZoneModel::ZoneXRole).toInt(), m->data(i, ZoneModel::ZoneYRole).toInt(),
+                             m->data(i, ZoneModel::ZoneWRole).toInt(), m->data(i, ZoneModel::ZoneHRole).toInt());
+            if (!rect.isEmpty() && !QRect(QPoint(0, 0), canvas).contains(rect))
+                past << p.id + u':' + m->data(i, ZoneModel::ZoneIdRole).toString();
+            if (kind == u"comment" || kind == u"decor" || !m->data(i, ZoneModel::ShowWhenRole).toMap().isEmpty())
+                continue;
+            const QString id = m->data(i, ZoneModel::ZoneIdRole).toString();
+            // (Only what moved can newly cover something.)
+            if (!rect.isEmpty() && rect != asDesigned.value(id))
+                shown.append({id, rect});
+            else if (!rect.isEmpty())
+                shown.append({id + u"="_s, rect});
+        }
+        for (qsizetype a = 0; a < shown.size(); ++a)
+            for (qsizetype b = a + 1; b < shown.size(); ++b) {
+                if (shown[a].id.endsWith(u'=') && shown[b].id.endsWith(u'='))
+                    continue;   // both as designed
+                const QRect both = shown[a].rect.intersected(shown[b].rect);
+                if (both.width() > 4 && both.height() > 4 && !shown[a].rect.contains(shown[b].rect)
+                    && !shown[b].rect.contains(shown[a].rect))
+                    covered << p.id + u": "_s + shown[a].id + u" / "_s + shown[b].id;
+            }
+
+        // Back on a 16:9 screen: exactly as designed.
+        c.setViewAspect(1080.0 / 1920.0);
+        if (c.canvasSize() != designed || zonesNow() != asDesigned)
+            changedAt169 << p.id;
+    }
+    INFO("covered: " << covered.join(u", "_s).toStdString());
+    INFO("past the edge: " << past.join(u", "_s).toStdString());
+    INFO("changed on 16:9: " << changedAt169.join(u", "_s).toStdString());
+    CHECK(filled > 0);
+    CHECK(covered.isEmpty());
+    CHECK(past.isEmpty());
+    CHECK(changedAt169.isEmpty());
+}
