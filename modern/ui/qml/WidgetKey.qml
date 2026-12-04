@@ -50,7 +50,17 @@ Rectangle {
     border.color: !(tap.pressed || accent) && keySt.keyBorderColor ? keySt.keyBorderColor : Qt.darker(color, 1.5)
     border.width: 2
 
+    // The words on one line at full size: a long name of several words
+    // (Sandwiches & Toasties) goes on two lines instead of shrinking a lot.
+    TextMetrics {
+        id: oneLine
+        font: caption.font
+        text: key.text
+    }
+
     Text {
+        id: caption
+        objectName: "keyCaption"
         textFormat: Text.PlainText
         anchors.centerIn: parent
         width: parent.width - 8
@@ -68,7 +78,8 @@ Rectangle {
         font.bold: true
         style: Ui.textStyle
         styleColor: Ui.effectColor(key.textColor)
-        wrapMode: key.text.indexOf("\n") >= 0 || Ui.textScale > 1 ? Text.WordWrap : Text.NoWrap
+        wrapMode: key.text.indexOf("\n") >= 0 || Ui.textScale > 1
+                  || (key.text.indexOf(" ") > 0 && oneLine.advanceWidth > width * 1.3) ? Text.WordWrap : Text.NoWrap
         maximumLineCount: 2
         fontSizeMode: Text.Fit
         minimumPixelSize: 10
