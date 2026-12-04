@@ -51,7 +51,7 @@ Rectangle {
     border.width: 2
 
     // The words on one line at full size: a long name of several words
-    // (Sandwiches & Toasties) goes on two lines instead of shrinking a lot.
+    // (Sandwiches & Toasties) goes on two lines at full size instead of shrinking.
     TextMetrics {
         id: oneLine
         font: caption.font
@@ -79,7 +79,7 @@ Rectangle {
         style: Ui.textStyle
         styleColor: Ui.effectColor(key.textColor)
         wrapMode: key.text.indexOf("\n") >= 0 || Ui.textScale > 1
-                  || (key.text.indexOf(" ") > 0 && oneLine.advanceWidth > width * 1.3) ? Text.WordWrap : Text.NoWrap
+                  || (key.text.indexOf(" ") > 0 && oneLine.advanceWidth > width) ? Text.WordWrap : Text.NoWrap
         maximumLineCount: 2
         fontSizeMode: Text.Fit
         minimumPixelSize: 10

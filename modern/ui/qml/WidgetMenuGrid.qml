@@ -318,7 +318,7 @@ Item {
                                     width: parent.width - railList.keyH * 0.45
                                     // A long name of several words (Sandwiches & Toasties): two lines
                                     // at full size, in the key's height, instead of shrinking a lot.
-                                    readonly property bool twoLines: text.indexOf(" ") > 0 && railOneLine.advanceWidth > width * 1.3
+                                    readonly property bool twoLines: text.indexOf(" ") > 0 && railOneLine.advanceWidth > width
                                     height: twoLines ? railList.keyH * 0.92 : implicitHeight
                                     verticalAlignment: Text.AlignVCenter
                                     wrapMode: twoLines ? Text.WordWrap : Text.NoWrap
