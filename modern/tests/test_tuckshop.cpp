@@ -962,3 +962,65 @@ TEST_CASE("End of Day clears empty orders; one on another screen still holds it 
     CHECK(pos.dayInfo()[u"blockers"_s].toStringList().isEmpty());
     CHECK(pos.endOfDay());
 }
+
+TEST_CASE("Tuckshop screen: an 8-inch tablet (Tab M8, 853 x 493), a line chosen", "[tuckshop][ui]")
+{
+    auto l = test::loadTestLayout();
+    REQUIRE(l);
+    app::PosShared shared(tuckshopData(), nullptr);
+    app::PosService pos(&shared, u"Tuckshop"_s);
+    LayoutController c(*l);
+    c.setMealPeriod(u"lunch"_s);
+    c.setPos(&pos);
+    c.setAutoFormFactor(true);
+    c.setFormFactorOverride(u"standard"_s);   // Manager -> Terminals: Standard pages
+    REQUIRE(pos.addItem(u"water"_s));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{u"controller"_s, QVariant::fromValue(&c)}, {u"width"_s, 853}, {u"height"_s, 493}});   // 800 less Android's bars, at 1.5
+    engine.loadFromModule("ViewTouch", "Main");
+    REQUIRE_FALSE(engine.rootObjects().isEmpty());
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    REQUIRE(window);
+    REQUIRE(QTest::qWaitForWindowExposed(window));
+    REQUIRE(c.showPage(u"menu-all"_s));
+    QTest::qWait(150);
+    QQuickItem *root = window->contentItem();
+    if (const QString dir = qEnvironmentVariable("VTM_SHOTS"); !dir.isEmpty())
+        window->grabWindow().save(dir + u"/tablet-m8.png"_s);
+    // The chosen line's price and its Again key inside the check.
+    QQuickItem *again = named(root, u"lineAgain"_s);
+    REQUIRE(again);
+    QQuickItem *list = again;
+    while (list && !list->inherits("QQuickListView"))
+        list = list->parentItem();
+    REQUIRE(list);
+    const QRectF inside = list->mapRectToScene(QRectF(0, 0, list->width(), list->height()));
+    CHECK(inside.contains(again->mapRectToScene(QRectF(0, 0, again->width(), again->height()))));
+    const QString price = pos.lines().first().toMap()[u"price"_s].toString();
+    std::function<QQuickItem *(QQuickItem *)> priceText = [&](QQuickItem *from) -> QQuickItem * {
+        for (QQuickItem *i : from->childItems()) {
+            if (i->isVisible() && i->property("text").toString() == price)
+                return i;
+            if (QQuickItem *hit = priceText(i))
+                return hit;
+        }
+        return nullptr;
+    };
+    QQuickItem *p = priceText(list);
+    REQUIRE(p);
+    CHECK(inside.contains(p->mapRectToScene(QRectF(0, 0, p->implicitWidth(), p->height()))));
+    // The whole check shows: not folded to one line under Whole Check, as on a phone.
+    CHECK_FALSE(named(root, u"wholeCheckKey"_s));
+    // Nobody clocked in: no "since" with nothing after it.
+    std::function<void(QQuickItem *)> noBareSince = [&](QQuickItem *from) {
+        for (QQuickItem *i : from->childItems()) {
+            const QString t = i->property("text").toString();
+            if (i->isVisible() && !t.isEmpty()) {
+                INFO(t.toStdString());
+                CHECK_FALSE(t.trimmed().endsWith(u"since"_s));
+            }
+            noBareSince(i);
+        }
+    };
+    noBareSince(root);
+}

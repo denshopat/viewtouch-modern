@@ -207,7 +207,18 @@ Item {
             const n = p && p.setup ? (p.setup.left ?? 0) : 0
             values["setup.left"] = n > 0 ? "· " + qsTr("%n left", "", n) : ""
         }
-        return text.replace(/\{([a-zA-Z.]+)\}/g, (m, k) => k in values ? String(values[k]) : m)
+        const put = t => t.replace(/\{([a-zA-Z.]+)\}/g, (m, k) => k in values ? String(values[k]) : m)
+        // A part between " · " whose every {value} is empty goes, with its
+        // " · ": "Counter · since {user.since}" is "Counter" when nobody
+        // clocked in (it read "Counter · since").
+        const sep = " \u00b7 "
+        if (text.indexOf(sep) < 0)
+            return put(text)
+        const blank = t => {
+            const keys = (t.match(/\{[a-zA-Z.]+\}/g) || []).map(m => m.slice(1, -1)).filter(k => k in values)
+            return keys.length > 0 && keys.every(k => String(values[k]) === "")
+        }
+        return text.split(sep).filter(t => !blank(t)).map(put).join(sep)
     }
 
     // The screen it is on: the one being edited (Standard | Phone) in the editor.

@@ -67,7 +67,9 @@ Item {
     // A small panel (a phone's: under 420 pixels on the screen): one line on
     // top and the total, so several items show while ordering; Whole Check
     // opens all of it over the menu (to the rows of buttons at the bottom).
-    readonly property bool small: zone ? w.height * zone.screenScale < 420 : false
+    // (Standard pages on an 8-inch tablet, 853 x 493: a check 400 tall shows
+    // its lines; folded there it showed one, and Whole Check squeezed in.)
+    readonly property bool small: zone ? w.height * zone.screenScale < (w.phone ? 420 : 300) : false
     property bool whole: false
     readonly property bool folded: small && !whole
     property real wholeHeight: height
@@ -311,13 +313,17 @@ Item {
             // (A tuckshop's: Bags too, to pack the order.)
             readonly property int keys: truck ? (w.tuckshop ? 3 : 2) : delivery ? 4 : 3
             readonly property real keyW: (width - spacing * (keys - 1)) / keys
+            // Text as big as the key's height allows, but no wider than its
+            // width does: on an 8-inch tablet "+ Name" was two big lines and
+            // "Bags (1 to pack)" lost its end.
+            readonly property real keyText: Math.min(height * 0.42, keyW * 0.17)
             Repeater {
                 model: who.truck ? ["name", "pager"] : who.delivery ? ["name", "phone", "address"] : ["name", "phone"]
                 delegate: WidgetKey {
                     required property string modelData
                     objectName: "who-" + modelData
                     width: who.keyW; height: who.height
-                    fontScale: 0.42
+                    pixelSize: who.keyText
                     readonly property string value: modelData === "pager" ? ((w.check.pager ?? 0) > 0 ? qsTr("Pager %1").arg(w.check.pager) : "")
                                                                           : who.customer[modelData] ?? ""
                     readonly property bool needed: value === "" && ((modelData === "name" && (!who.truck || (w.pos.service?.needsName ?? false) || (w.check.needsName ?? false)))
@@ -333,7 +339,7 @@ Item {
                 objectName: "who-bags"
                 visible: w.tuckshop
                 width: who.keyW; height: who.height
-                fontScale: 0.42
+                pixelSize: who.keyText
                 // How many aren't in a bag yet.
                 readonly property int loose: (w.pos ? w.pos.lines : []).filter(l => !l.comment && !l.voided && !l.fee && !(l.seat > 0))
                                                                       .reduce((n, l) => n + l.quantity, 0)
@@ -344,7 +350,7 @@ Item {
                 objectName: "who-later"
                 visible: !who.truck
                 width: who.keyW; height: who.height
-                fontScale: 0.42
+                pixelSize: who.keyText
                 text: w.check.due ? w.check.due : qsTr("Ready Later…")
                 baseColor: w.check.due ? "#1f6f78" : (keySt.keyFill ?? Ui.key)
                 onClicked: w.zone.controller.jumpTo("order-later")
@@ -837,6 +843,14 @@ Item {
                                                       + (tableChecks.checks.length > 0 && !w.paid ? 3 : 0)
                         readonly property real key: Math.min(w.unit * 1.6, (col.width - w.unit * 2) / units)
                         readonly property real keyH: Math.max(key, w.tapH)
+                        // − 1 + are a finger wide at least; Again (and Move…) take
+                        // what's left of the line, never past its edge (an 8-inch
+                        // tablet: Again was cut off, and the line's price with it).
+                        readonly property real fixedW: row.modelData.sent ? 0
+                            : Math.max(key * 1.3, w.tapH) * 2 + Math.max(key * 1.1, w.tapH) + spacing * 3
+                        readonly property int wideKeys: tableChecks.checks.length > 0 && !w.paid ? 2 : 1
+                        readonly property real wideW: Math.max(w.tapH * 0.9, Math.min(key * 3,
+                            (col.width - Layout.leftMargin - fixedW - spacing * (wideKeys - 1)) / wideKeys))
                         WidgetKey {
                             objectName: "lineLess"
                             visible: !row.modelData.sent
@@ -872,7 +886,7 @@ Item {
                         }
                         WidgetKey {
                             objectName: "lineAgain"
-                            width: qtyBar.key * 3; height: qtyBar.keyH
+                            width: qtyBar.wideW; height: qtyBar.keyH
                             fontScale: 0.45
                             text: w.zone.keyText("quantity", qsTr("Again"))
                             onClicked: w.pos.repeatLine(row.modelData.id)
@@ -881,7 +895,7 @@ Item {
                         WidgetKey {
                             objectName: "lineMove"
                             visible: tableChecks.checks.length > 0 && !w.paid
-                            width: qtyBar.key * 3; height: qtyBar.keyH
+                            width: qtyBar.wideW; height: qtyBar.keyH
                             fontScale: 0.45
                             text: qsTr("Move…")
                             onClicked: sheet.mode = "move"
