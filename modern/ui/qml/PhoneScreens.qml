@@ -17,9 +17,15 @@ RowLayout {
     readonly property var screens: editor.revision >= 0 ? editor.screens : ({})
     readonly property bool isPhone: screens.isPhone === true
     readonly property bool hasPhone: (screens.phone ?? "") !== ""
-    readonly property var missing: editor.revision >= 0 && isPhone ? editor.notOnPhone() : []
+    // 4:3 versions (1024 x 768 registers) work the same way.
+    readonly property bool isFourThree: screens.isFourThree === true
+    readonly property bool hasFourThree: (screens.fourThree ?? "") !== ""
+    readonly property bool onVersion: isPhone || isFourThree
+    readonly property string vname: isFourThree ? qsTr("4:3 screen") : qsTr("phone")
+    property bool makingFourThree: false
+    readonly property var missing: editor.revision >= 0 && onVersion ? editor.notOnPhone() : []
     readonly property int newThere: missing.filter(m => !m.hidden).length
-    readonly property var differences: editor.revision >= 0 && isPhone ? editor.phoneDifferences() : []
+    readonly property var differences: editor.revision >= 0 && onVersion ? editor.phoneDifferences() : []
 
     objectName: "phoneScreens"
     visible: screens.canPhone === true
@@ -39,19 +45,26 @@ RowLayout {
     Segment {
         objectName: "screenStandard"
         text: qsTr("Standard")
-        on: !ps.isPhone
+        on: !ps.onVersion
         onClicked: ps.editor.showScreen("standard")
     }
     Segment {
         objectName: "screenPhone"
         text: qsTr("Phone")
         on: ps.isPhone
-        onClicked: ps.hasPhone ? ps.editor.showScreen("phone") : makeAsk.open()
+        onClicked: { ps.makingFourThree = false; ps.hasPhone ? ps.editor.showScreen("phone") : makeAsk.open() }
+    }
+    Segment {
+        objectName: "screenFourThree"
+        text: qsTr("4:3")
+        on: ps.isFourThree
+        onClicked: { ps.makingFourThree = true; ps.hasFourThree ? ps.editor.showScreen("fourThree") : makeAsk.open() }
     }
     ToolButton {
         objectName: "phoneMenuButton"
-        visible: ps.isPhone
-        text: ps.newThere > 0 ? qsTr("⚠ %n not on phone", "", ps.newThere) : qsTr("Phone version ▾")
+        visible: ps.onVersion
+        text: ps.newThere > 0 ? qsTr("⚠ %n not on the %1", "", ps.newThere).arg(ps.vname)
+                              : ps.isFourThree ? qsTr("4:3 version ▾") : qsTr("Phone version ▾")
         palette.buttonText: ps.newThere > 0 ? EditorStyle.warning : EditorStyle.text
         onClicked: tray.open()
     }
@@ -70,14 +83,16 @@ RowLayout {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: qsTr("Phones lay this page out by themselves, in rows of big buttons. Make a phone version to place its buttons yourself: their words, colors and actions stay shared with this page.")
+                text: ps.makingFourThree
+                      ? qsTr("4:3 screens (a 1024 x 768 register) show this page fitted in, with room to spare. Make a 4:3 version to place its buttons for that screen yourself: it starts as the page squeezed across, and their words, colors and actions stay shared with this page. A template's 4:3 version also fits the pages it frames.")
+                      : qsTr("Phones lay this page out by themselves, in rows of big buttons. Make a phone version to place its buttons yourself: their words, colors and actions stay shared with this page.")
             }
             Button {
                 objectName: "makePhoneVersion"
                 Layout.alignment: Qt.AlignRight
                 highlighted: true
-                text: qsTr("Make phone version")
-                onClicked: { makeAsk.close(); ps.editor.makePhoneVersion() }
+                text: ps.makingFourThree ? qsTr("Make 4:3 version") : qsTr("Make phone version")
+                onClicked: { makeAsk.close(); ps.makingFourThree ? ps.editor.makeFourThreeVersion() : ps.editor.makePhoneVersion() }
             }
         }
     }
@@ -104,8 +119,8 @@ RowLayout {
                     wrapMode: Text.WordWrap
                     color: EditorStyle.muted
                     text: ps.missing.length === 0
-                          ? qsTr("Every button of the page is on the phone.")
-                          : qsTr("On the page, not on the phone:")
+                          ? qsTr("Every button of the page is on the %1.").arg(ps.vname)
+                          : qsTr("On the page, not on the %1:").arg(ps.vname)
                 }
                 Repeater {
                     model: ps.missing
@@ -126,7 +141,7 @@ RowLayout {
                         }
                         Button {
                             objectName: "placeOnPhone-" + modelData.id
-                            text: qsTr("Put on phone")
+                            text: ps.isFourThree ? qsTr("Put on 4:3") : qsTr("Put on phone")
                             onClicked: ps.editor.placeOnPhone([modelData.id])
                         }
                         Button {
@@ -146,7 +161,7 @@ RowLayout {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     color: EditorStyle.muted
-                    text: qsTr("Different on the phone:")
+                    text: qsTr("Different on the %1:").arg(ps.vname)
                 }
                 Repeater {
                     model: ps.differences
@@ -158,7 +173,7 @@ RowLayout {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
                             text: modelData.phoneOnly
-                                  ? qsTr("%1  ·  only on the phone (%2)").arg(modelData.label).arg(modelData.what)
+                                  ? qsTr("%1  ·  only on the %3 (%2)").arg(modelData.label).arg(modelData.what).arg(ps.vname)
                                   : modelData.same
                                     ? qsTr("%1  ·  own %2, the same as the page's for now").arg(modelData.label).arg(modelData.what)
                                     : qsTr("%1  ·  own %2: “%3” here, “%4” on the page").arg(modelData.label).arg(modelData.what)
@@ -200,7 +215,9 @@ RowLayout {
             textFormat: Text.PlainText
             width: 360
             wrapMode: Text.WordWrap
-            text: qsTr("The phone version goes, and phones lay the page out by themselves again. The page itself doesn't change. (Undo brings it back.)")
+            text: ps.isFourThree
+                  ? qsTr("The 4:3 version goes, and 4:3 screens show the page fitted in again. The page itself doesn't change. (Undo brings it back.)")
+                  : qsTr("The phone version goes, and phones lay the page out by themselves again. The page itself doesn't change. (Undo brings it back.)")
         }
         onAccepted: { tray.close(); ps.editor.removePhoneVersion() }
     }

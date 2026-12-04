@@ -936,6 +936,15 @@ LayoutController::Shown LayoutController::shown() const
         fitToScreen(phone);
         return phone;
     }
+    // A 4:3 screen: the page's 4:3 version, or its template's framing it.
+    if (page && formFactor_ == u"fourThree" && !editing() && page->variantOf.isEmpty()) {
+        vt::layout::PhoneView v = vt::layout::fourThreeView(l, id);
+        if (!v.pageId.isEmpty()) {
+            Shown four{v.pageId, v.canvas, std::move(v.zones), std::move(v.moved), {}};
+            fitToScreen(four);
+            return four;
+        }
+    }
     s.zones = l.effectiveZones(id);
     // A screen taller than the page (a 4:3 register showing 16:9 pages): the
     // check takes the extra height, as on a phone, instead of bands above
@@ -972,6 +981,8 @@ void LayoutController::setAutoFormFactor(bool on)
 void LayoutController::windowResized(qreal width, qreal height)
 {
     phoneSizedWindow_ = width > 0 && height > 0 && std::min(width, height) < 600;
+    // A 4:3 register (1024 x 768) or anything nearer 4:3 than 16:10.
+    fourThreeWindow_ = width > 0 && height > 0 && !phoneSizedWindow_ && width / height < 1.45 && width > height;
     updateFormFactor();
 }
 
@@ -998,8 +1009,8 @@ void LayoutController::updateFormFactor()
     QString mode = formFactorOverride_;
     if (mode.isEmpty() && pos_)
         mode = pos_->screenMode();   // Manager -> Terminals
-    if (mode != u"phone" && mode != u"standard")
-        mode = autoFormFactor_ && phoneSizedWindow_ ? u"phone"_s : u"standard"_s;
+    if (mode != u"phone" && mode != u"standard" && mode != u"fourThree")
+        mode = autoFormFactor_ && phoneSizedWindow_ ? u"phone"_s : fourThreeWindow_ ? u"fourThree"_s : u"standard"_s;
     if (mode == formFactor_)
         return;
     formFactor_ = mode;
@@ -1845,7 +1856,7 @@ bool LayoutController::ruleShows(const QJsonObject &rule) const
     if (!period.isEmpty() && period != mealPeriod())
         return false;
     const QString screen = rule.value(u"screen").toString();
-    if (!screen.isEmpty() && screen != formFactor())
+    if (!screen.isEmpty() && screen != formFactor() && !(screen == u"standard" && formFactor() == u"fourThree"))
         return false;
     // How the screen serves ("restaurant", "foodTruck", "retail"; several: commas between).
     const QString service = rule.value(u"service").toString();
@@ -2776,7 +2787,7 @@ void LayoutController::refresh()
             else if (rect.x() >= colRight)
                 rect.translate(colLeft - nextLeft, 0);                    // the rest: left
         }
-        const QString shape = moved && z.shape != u"rect" ? u"rounded"_s : z.shape;
+        const QString shape = moved && formFactor_ == u"phone" && z.shape != u"rect" ? u"rounded"_s : z.shape;
         const QString stylePage = moved ? pageId : s.pageId;
         // A button that orders an 86'd item: marked, and touching it does nothing.
         bool soldOut = false;

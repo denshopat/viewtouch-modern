@@ -405,6 +405,7 @@ private:
     bool menuBoardShown_ = false;
     bool autoFormFactor_ = false;
     bool phoneSizedWindow_ = false;
+    bool fourThreeWindow_ = false;   // windowResized: nearer 4:3 than 16:10
     QString exportDir_;
 
     vt::layout::Layout layout_;

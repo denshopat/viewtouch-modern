@@ -243,4 +243,53 @@ PhoneView phoneView(const Layout &l, const QString &id, bool useVersion, int hei
     return s;
 }
 
+
+QSize fourThreeCanvas(QSize canvas)
+{
+    return QSize(int(std::lround(canvas.height() * 4.0 / 3.0)), canvas.height());
+}
+
+QRect squeezeAcross(const QRect &r, double sx)
+{
+    const int left = int(std::lround(r.left() * sx));
+    return QRect(left, r.top(), std::max(1, int(std::lround((r.right() + 1) * sx)) - left), r.height());
+}
+
+PhoneView fourThreeView(const Layout &l, const QString &id)
+{
+    PhoneView s;
+    const Page *page = l.page(id);
+    if (!page)
+        return s;
+    if (const Page *v = l.variantFor(id, QString::fromUtf16(FourThree))) {
+        s.pageId = v->id;
+        s.canvas = v->canvas;
+        s.zones = l.effectiveZones(v->id);
+        return s;
+    }
+    // A template with a 4:3 version: it frames this page's own zones.
+    const QList<const Page *> chain = l.templateChain(id);
+    for (qsizetype i = 1; i < chain.size(); ++i) {
+        const Page *frame = l.variantFor(chain[i]->id, QString::fromUtf16(FourThree));
+        if (!frame)
+            continue;
+        const QRect from = chain[i]->contentArea.isEmpty() ? Layout::DefaultContentArea : chain[i]->contentArea;
+        const QRect to = frame->contentArea.isEmpty()
+                             ? squeezeAcross(from, double(frame->canvas.width()) / chain[i]->canvas.width())
+                             : frame->contentArea;
+        const Layout::Reframe f{from, to};
+        s.pageId = frame->id;
+        s.canvas = frame->canvas;
+        s.zones = l.effectiveZones(frame->id);
+        for (const Layout::PlacedZone &pz : l.effectiveZones(id)) {
+            if (chain.indexOf(pz.owner) < i) {   // this page, or templates below the framed one
+                s.zones.append(pz);
+                s.moved.insert(pz.zone, f.map(pz.zone->rect));
+            }
+        }
+        return s;
+    }
+    return s;
+}
+
 } // namespace vt::layout

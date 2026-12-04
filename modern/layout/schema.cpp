@@ -416,7 +416,7 @@ QJsonArray pageFields()
     out.append(with(field(u"variantOf"_s, u"Phone version of"_s, u"page"_s, screens), u"hint"_s,
                     u"Phones show this page instead of that one (with For screens: Phones)"_s));
     out.append(with(with(field(u"formFactor"_s, u"For screens"_s, u"enum"_s, screens), u"options"_s,
-                         options({{"", "All"}, {"phone", "Phones"}})),
+                         options({{"", "All"}, {"phone", "Phones"}, {"fourThree", "4:3 screens"}})),
                     u"hint"_s, u"Use a portrait canvas, e.g. 1080 × 2280"_s));
     out.append(with(intField(u"contentArea.x"_s, u"Content area X"_s, screens, 0, 7680), u"hint"_s,
                     u"Phone templates: where pages without a phone version get their buttons"_s));

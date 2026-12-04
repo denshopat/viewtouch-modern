@@ -63,7 +63,7 @@ struct TerminalConfig {
     std::string id;
     std::string key;
     std::int64_t pairedAt = 0;
-    // Pages to show: "phone" (phone versions), "standard", "selfOrder" (a
+    // Pages to show: "phone" (phone versions), "standard", "fourThree" (4:3 versions), "selfOrder" (a
     // self-order kiosk for guests), or empty to decide from the screen size.
     std::string screen;
     // Its kitchen screen shows this station (a Station id or a printer id; empty = the page's).

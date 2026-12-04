@@ -653,13 +653,74 @@ QString LayoutEditor::makePhoneVersion(const QString &pageId, QString *why)
     }) ? id : QString();
 }
 
+QString LayoutEditor::makeFourThreeVersion(const QString &pageId, QString *why)
+{
+    auto fail = [&](const QString &msg) {
+        if (why)
+            *why = msg;
+        return QString();
+    };
+    const Page *page = layout_.page(pageId);
+    if (!page)
+        return fail(u"No such page."_s);
+    if (!page->variantOf.isEmpty())
+        return fail(u"This page is a version of another page itself."_s);
+    const QString ff = QString::fromUtf16(layout::FourThree);
+    if (layout_.variantFor(pageId, ff))
+        return fail(u"This page already has a 4:3 version."_s);
+
+    Page v;
+    v.id = uniquePageId(layout_, pageId + u"-4x3"_s);
+    v.name = page->name + u" (4:3)"_s;
+    v.kind = page->kind;
+    v.variantOf = pageId;
+    v.formFactor = ff;
+    v.canvas = layout::fourThreeCanvas(page->canvas);
+    v.grid = page->grid;
+    const double sx = double(v.canvas.width()) / page->canvas.width();
+    if (page->kind == u"template" || !page->contentArea.isEmpty())
+        v.contentArea = layout::squeezeAcross(page->contentArea.isEmpty() ? Layout::DefaultContentArea : page->contentArea, sx);
+    // In its template's 4:3 version, if it has one: then only its own zones.
+    const Page *frame = page->templateId.isEmpty() ? nullptr : layout_.variantFor(page->templateId, ff);
+    if (frame) {
+        v.templateId = frame->id;
+        v.style = page->style;
+        v.background = page->background;
+    } else {   // the whole page: its templates' look too
+        for (const Page *p : layout_.templateChain(pageId)) {
+            for (const auto state : {layout::ZoneState::Normal, layout::ZoneState::Selected, layout::ZoneState::Disabled})
+                layout::Style::mergeMissing(v.style.state(state), p->style.state(state));
+            layout::Style::mergeMissing(v.background, p->background);
+        }
+    }
+    for (const Layout::PlacedZone &pz : layout_.effectiveZones(pageId)) {
+        if (frame && pz.owner != page)
+            continue;   // the frame's own
+        Zone z = *pz.zone;
+        z.shared = true;
+        z.own.clear();
+        z.rect = layout::squeezeAcross(z.rect, sx);
+        if (!v.zone(z.id))
+            v.zones.append(z);
+    }
+    const QString id = v.id;
+    return apply(u"Make 4:3 version"_s, [&](Layout &l) {
+        const auto at = std::ranges::find(l.pages, pageId, &Page::id);
+        l.pages.insert(at - l.pages.begin() + 1, v);
+        return true;
+    }) ? id : QString();
+}
+
 bool LayoutEditor::placeOnVariant(const QString &variantId, const QStringList &zoneIds)
 {
     const Page *v = layout_.page(variantId);
     if (!v || v->variantOf.isEmpty())
         return false;
-    // The size phones would give it; else its own, as fits.
-    const layout::PhoneView shown = layout::phoneView(layout_, v->variantOf, false);
+    // The size phones would give it (a 4:3 version: its own, squeezed); else its own, as fits.
+    const bool fourThree = v->formFactor == QString::fromUtf16(layout::FourThree);
+    const layout::PhoneView shown = fourThree ? layout::PhoneView{} : layout::phoneView(layout_, v->variantOf, false);
+    const double sx = fourThree && layout_.page(v->variantOf)
+                          ? double(v->canvas.width()) / layout_.page(v->variantOf)->canvas.width() : 1.0;
     return apply(zoneIds.size() == 1 ? u"Put on the phone"_s : u"Put %1 on the phone"_s.arg(zoneIds.size()),
                  [&](Layout &l) {
         bool any = false;
@@ -672,7 +733,7 @@ bool LayoutEditor::placeOnVariant(const QString &variantId, const QStringList &z
             z.shared = true;
             z.own.clear();
             z.extra.remove(u"rotation"_s);
-            QSize size = z.rect.size().boundedTo(page->canvas);
+            QSize size = layout::squeezeAcross(z.rect, sx).size().boundedTo(page->canvas);
             for (auto it = shown.moved.cbegin(); it != shown.moved.cend(); ++it) {
                 if (it.key()->id == id)
                     size = it.value().size();

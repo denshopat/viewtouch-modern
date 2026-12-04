@@ -133,6 +133,7 @@ public:
     Q_INVOKABLE void showScreen(const QString &which);
     // A phone version laid out as phones show the page now, then edited.
     Q_INVOKABLE bool makePhoneVersion();
+    Q_INVOKABLE bool makeFourThreeVersion();
     // Phones go back to laying the page out by themselves.
     Q_INVOKABLE bool removePhoneVersion();
     // On a phone version: the page's buttons not on it,

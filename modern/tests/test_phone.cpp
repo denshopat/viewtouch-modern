@@ -505,3 +505,105 @@ TEST_CASE("A 4:3 register: standard pages fill the screen, nothing covers anythi
     CHECK(past.isEmpty());
     CHECK(changedAt169.isEmpty());
 }
+
+TEST_CASE("4:3 versions: made squeezed, shown on 4:3 screens, and a template's frames its pages", "[fourThree][phoneVersion]")
+{
+    const layout::Layout l = seedLayout();
+    // An items page in a template: the order screen's menu pages.
+    QString items, tpl;
+    for (const layout::Page &p : l.pages)
+        if (p.kind == u"items" && !p.templateId.isEmpty() && p.variantOf.isEmpty() && p.service.isEmpty()
+            && p.inStyle.isEmpty() && !p.zones.isEmpty()) {
+            items = p.id;
+            tpl = p.templateId;
+            break;
+        }
+    REQUIRE(!items.isEmpty());
+
+    EditorController e(l);
+    e.setPageId(tpl);
+    REQUIRE(e.makeFourThreeVersion());
+    e.setPageId(tpl);
+    const QString version = e.screens().value(u"fourThree"_s).toString();
+    REQUIRE(!version.isEmpty());
+    CHECK_FALSE(e.makeFourThreeVersion());   // one each
+    const layout::Page *v = e.layout().page(version);
+    REQUIRE(v);
+    CHECK(v->variantOf == tpl);
+    CHECK(v->formFactor == u"fourThree"_s);
+    CHECK(v->canvas == QSize(1440, 1080));
+    CHECK(!v->contentArea.isEmpty());
+    CHECK(QRect(QPoint(0, 0), v->canvas).contains(v->contentArea));
+    for (const Zone &z : v->zones) {
+        CHECK(z.shared);
+        CHECK(QRect(QPoint(0, 0), v->canvas).contains(z.rect));
+    }
+    CHECK(e.layout().validate().filter(version).isEmpty());
+
+    // On a 4:3 screen the menu page sits in the template's 4:3 version, its
+    // own buttons inside that version's content area; elsewhere as designed.
+    PosService pos(test::seedPosData(), nullptr);
+    LayoutController c(e.layout());
+    c.setMealPeriod(u"lunch"_s);
+    c.setPos(&pos);
+    REQUIRE(pos.loginWithPin(u"1234"_s));
+    REQUIRE(pos.startCheck(core::CheckType::Takeout));
+    c.setFormFactorOverride(u"fourThree"_s);
+    c.setViewAspect(768.0 / 1024.0);
+    REQUIRE(c.jumpTo(items));
+    CHECK(c.canvasSize() == QSize(1440, 1080));
+    for (const Zone &z : e.layout().page(items)->zones) {
+        const QRect r = shownRect(c, z.id);
+        if (!r.isEmpty())
+            CHECK(v->contentArea.adjusted(-1, -1, 1, 1).contains(r));
+    }
+    c.setFormFactorOverride(u"standard"_s);
+    c.setViewAspect(1080.0 / 1920.0);
+    CHECK(c.canvasSize() == QSize(1920, 1080));
+
+    // The page's own 4:3 version wins over its template's frame.
+    e.setPageId(items);
+    REQUIRE(e.makeFourThreeVersion());
+    LayoutController own(e.layout());
+    own.setMealPeriod(u"lunch"_s);
+    own.setPos(&pos);
+    own.setFormFactorOverride(u"fourThree"_s);
+    REQUIRE(own.jumpTo(items));
+    const layout::Page *ownVersion = e.layout().variantFor(items, u"fourThree"_s);
+    REQUIRE(ownVersion);
+    CHECK(own.pageId() == items);   // (still the page, shown as its version)
+    CHECK(own.canvasSize() == QSize(1440, 1080));
+    for (const Zone &z : ownVersion->zones)
+        CHECK(shownRect(own, z.id) == z.rect);
+}
+
+TEST_CASE("4:3 or not: from the screen's shape, or per terminal", "[fourThree][ui]")
+{
+    layout::Layout l = seedLayout();
+    app::PosData data = test::seedPosData();
+    data.settings.terminals.push_back({});
+    data.settings.terminals.back().name = "Register";
+    app::PosShared shared(data, nullptr);
+    PosService pos(&shared, u"Register"_s);
+    LayoutController c(l);
+    c.setPos(&pos);
+    c.windowResized(1024, 768);
+    CHECK(c.formFactor() == u"fourThree"_s);
+    c.windowResized(1920, 1080);
+    CHECK(c.formFactor() == u"standard"_s);
+    c.windowResized(1280, 800);                                 // 16:10: standard
+    CHECK(c.formFactor() == u"standard"_s);
+    c.windowResized(1280, 1024);                                // 5:4: 4:3 pages
+    CHECK(c.formFactor() == u"fourThree"_s);
+
+    // Manager -> Terminals: always 4:3 pages, or always standard.
+    REQUIRE(pos.loginWithPin(u"1234"_s));
+    QVariantMap t = pos.adminRecords(u"terminals"_s).first().toMap();
+    t[u"screen"_s] = u"standard"_s;
+    REQUIRE(pos.adminSave(u"terminals"_s, 0, t));
+    CHECK(c.formFactor() == u"standard"_s);
+    t[u"screen"_s] = u"fourThree"_s;
+    REQUIRE(pos.adminSave(u"terminals"_s, 0, t));
+    c.windowResized(1920, 1080);
+    CHECK(c.formFactor() == u"fourThree"_s);
+}

@@ -38,4 +38,15 @@ struct PhoneView {
 };
 PhoneView phoneView(const Layout &layout, const QString &pageId, bool useVersion = true, int height = 2280);
 
+// 4:3 screens (an all-in-one register at 1024 x 768): a page's 4:3 version
+// ("fourThree"), or else its template's 4:3 version framing the page's own
+// zones (moved from the template's content area into the version's, scaled).
+// Nothing (an empty pageId) when neither has one: the page as designed.
+inline constexpr char16_t FourThree[] = u"fourThree";
+PhoneView fourThreeView(const Layout &layout, const QString &pageId);
+// A 4:3 canvas as tall as this one (1920 x 1080 -> 1440 x 1080).
+QSize fourThreeCanvas(QSize canvas);
+// A rect from a page into its 4:3 version: squeezed across, as tall.
+QRect squeezeAcross(const QRect &r, double sx);
+
 } // namespace vt::layout

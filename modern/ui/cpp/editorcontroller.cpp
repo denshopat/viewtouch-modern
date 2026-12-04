@@ -1,4 +1,5 @@
 #include "editorcontroller.hh"
+#include "layout/reflow.hh"
 
 #include "app/pos_session.hh"
 #include "layout/json_path.hh"
@@ -706,17 +707,23 @@ QVariantMap EditorController::screens() const
     const Page *page = l.page(pageId_);
     if (!page)
         return {};
+    const QString four = QString::fromUtf16(vt::layout::FourThree);
     const bool isPhone = !page->variantOf.isEmpty() && page->formFactor == u"phone";
-    const QString base = isPhone ? page->variantOf : page->id;
+    const bool isFourThree = !page->variantOf.isEmpty() && page->formFactor == four;
+    const QString base = isPhone || isFourThree ? page->variantOf : page->id;
     const Page *phone = isPhone ? page : l.variantFor(base, u"phone"_s);
+    const Page *fourThree = isFourThree ? page : l.variantFor(base, four);
     return {{u"page"_s, base}, {u"phone"_s, phone ? phone->id : QString()}, {u"isPhone"_s, isPhone},
-            {u"canPhone"_s, page->variantOf.isEmpty() || isPhone || !page->service.isEmpty()}};
+            {u"fourThree"_s, fourThree ? fourThree->id : QString()}, {u"isFourThree"_s, isFourThree},
+            {u"canPhone"_s, page->variantOf.isEmpty() || isPhone || isFourThree || !page->service.isEmpty()}};
 }
 
 void EditorController::showScreen(const QString &which)
 {
     const QVariantMap s = screens();
-    const QString id = which == u"phone" ? s.value(u"phone"_s).toString() : s.value(u"page"_s).toString();
+    const QString id = which == u"phone"       ? s.value(u"phone"_s).toString()
+                       : which == u"fourThree" ? s.value(u"fourThree"_s).toString()
+                                               : s.value(u"page"_s).toString();
     if (!id.isEmpty() && id != pageId_)
         emit showPageRequested(id);
 }
@@ -732,10 +739,22 @@ bool EditorController::makePhoneVersion()
     return true;
 }
 
+bool EditorController::makeFourThreeVersion()
+{
+    QString why;
+    const QString id = editor_.makeFourThreeVersion(pageId_, &why);
+    if (id.isEmpty())
+        return why.isEmpty() ? false : fail(why);
+    setNotice(tr("4:3 version made: move and size its buttons; their words, colors and actions stay shared"));
+    emit showPageRequested(id);
+    return true;
+}
+
 bool EditorController::removePhoneVersion()
 {
     const QVariantMap s = screens();
-    const QString phone = s.value(u"phone"_s).toString();
+    // (The version on screen: the phone's or the 4:3 one.)
+    const QString phone = s.value(s.value(u"isFourThree"_s).toBool() ? u"fourThree"_s : u"phone"_s).toString();
     if (phone.isEmpty())
         return false;
     QString why;

@@ -72,6 +72,12 @@ public:
     // zone shared with the page (Zone::shared). Returns its id; empty (with
     // why) when the page is a version itself or already has one.
     QString makePhoneVersion(const QString &pageId, QString *why = nullptr);
+    // A 4:3 version (for 1024 x 768 registers): the page squeezed across onto
+    // a 4:3 canvas as a start, every zone shared. A page framed by a template
+    // that has a 4:3 version sits in that; else the template's zones come
+    // along (shared) too. A template's version keeps a content area, so the
+    // pages it frames fit themselves into it. Returns its id.
+    QString makeFourThreeVersion(const QString &pageId, QString *why = nullptr);
     // Zones of a version's page put on the version too (shared), in free
     // space; or left off it on purpose. Returns false when nothing changed.
     bool placeOnVariant(const QString &variantId, const QStringList &zoneIds);
