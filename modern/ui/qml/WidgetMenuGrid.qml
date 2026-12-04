@@ -306,17 +306,31 @@ Item {
                                     width: railList.keyH * 0.2; height: width; radius: width / 2
                                     color: railKey.dot || "transparent"
                                 }
+                                TextMetrics {
+                                    id: railOneLine
+                                    font: railName.font
+                                    text: railName.text
+                                }
                                 Text {
+                                    id: railName
                                     textFormat: Text.PlainText
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: parent.width - railList.keyH * 0.45
+                                    // A long name of several words (Sandwiches & Toasties): two lines
+                                    // at full size, in the key's height, instead of shrinking a lot.
+                                    readonly property bool twoLines: text.indexOf(" ") > 0 && railOneLine.advanceWidth > width * 1.3
+                                    height: twoLines ? railList.keyH * 0.92 : implicitHeight
+                                    verticalAlignment: Text.AlignVCenter
+                                    wrapMode: twoLines ? Text.WordWrap : Text.NoWrap
+                                    maximumLineCount: twoLines ? 2 : 1
+                                    lineHeight: twoLines ? 0.95 : 1
                                     text: w.title(railKey.modelData)
                                     color: railKey.textColor
                                     font.family: railKey.keySt.keyFont ?? w.face
                                     font.pixelSize: railList.keyH * 0.36
                                     font.bold: true
-                                    // "Platos de desayuno" on a small screen: smaller before "…" (one line: the rows stay even)
-                                    fontSizeMode: Text.HorizontalFit
+                                    // "Platos de desayuno" on a small screen: smaller before "…" (the rows stay even)
+                                    fontSizeMode: twoLines ? Text.Fit : Text.HorizontalFit
                                     minimumPixelSize: Math.round(font.pixelSize * 0.55)
                                     elide: Text.ElideRight
                                 }
