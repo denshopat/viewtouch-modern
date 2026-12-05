@@ -1033,6 +1033,16 @@ TEST_CASE("Tuckshop kiosk: a bag for each child and break, the order called by n
     REQUIRE(k.setSelfOrder(true));
     CHECK(k.selfOrderInfo()[u"tuckshop"_s].toBool());
     CHECK(k.selfOrderInfo()[u"breaks"_s].toStringList() == QStringList{u"Little Lunch"_s, u"Big Lunch"_s});
+    // The kiosk's categories: the store's names, in its order (not "Cold-items").
+    {
+        QStringList want;
+        for (const core::MenuCategory &cat : shared.settings.menuCategories)
+            if (std::ranges::any_of(shared.menu, [&](const core::MenuItem &m) { return m.family == cat.id && !m.isModifier && !m.kioskHide; }))
+                want << QString::fromStdString(cat.name.empty() ? cat.id : cat.name);
+        const QStringList got = k.kioskMenu()[u"families"_s].toStringList();
+        REQUIRE(want.size() > 1);
+        CHECK(got.mid(0, want.size()) == want);
+    }
 
     const int emmaLittle = k.kioskBag(u"Emma"_s, 1);   // starts the order
     REQUIRE(emmaLittle > 0);

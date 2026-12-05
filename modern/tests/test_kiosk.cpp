@@ -94,7 +94,7 @@ TEST_CASE("Self-order: what guests see, and never alcohol", "[kiosk]")
     CHECK_FALSE(items.contains(u"draft-beer"_s));   // alcohol
     CHECK_FALSE(items.contains(u"house-wine"_s));
     CHECK_FALSE(items.contains(u"rare"_s));         // a modifier
-    CHECK(menu[u"families"_s].toStringList().contains(u"burgers"_s));
+    CHECK(menu[u"families"_s].toStringList().contains(u"Burgers"_s));   // the category's name
 
     // Kept off the kiosk by the store; 86'd items show as sold out.
     shared.menu[0].kioskHide = true;

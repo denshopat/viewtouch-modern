@@ -71,7 +71,13 @@ ApplicationWindow {
         const bottom = field.mapToItem(null, 0, field.height).y + lift
         lift = Math.max(0, Math.min(bottom + 16 - keysTop, keysHeight))
     }
-    onTypingInChanged: Qt.callLater(updateLift)
+    onTypingInChanged: {
+        // Android's keyboard under the page, never over the whole of it: on a
+        // landscape tablet it opened full screen, the page out of sight.
+        if (typingIn && Qt.platform.os === "android")
+            typingIn.inputMethodHints |= Qt.ImhNoFullscreen
+        Qt.callLater(updateLift)
+    }
     onKeysTopChanged: Qt.callLater(updateLift)
 
     // Phones get phone pages (the controller decides; see formFactor).

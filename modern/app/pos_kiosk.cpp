@@ -4,6 +4,7 @@
 #include "app/pos_json.hh"
 #include "app/pos_service.hh"
 
+#include <QCoreApplication>
 #include <QFile>
 #include <algorithm>
 #include <QUrl>
@@ -29,6 +30,24 @@ namespace {
 
 // What guests may order on their own: not modifiers (they come as choices),
 // not what the store keeps off the kiosk, and never alcohol (ID check).
+// A category's name as the store calls it ("Sandwiches & Toasties"), not
+// its id ("sandwiches"); and where it comes on the menu.
+QString categoryName(const PosSettings &s, const std::string &id)
+{
+    for (const MenuCategory &c : s.menuCategories)
+        if (c.id == id && !c.name.empty())
+            return qs(c.name);
+    return id.empty() ? QCoreApplication::translate("vt::app::PosService", "Menu") : qs(id);
+}
+
+int categoryAt(const PosSettings &s, const std::string &id)
+{
+    for (std::size_t i = 0; i < s.menuCategories.size(); ++i)
+        if (s.menuCategories[i].id == id)
+            return int(i);
+    return int(s.menuCategories.size());
+}
+
 bool onKiosk(const MenuItem &m)
 {
     // No scale there, and no grid of sizes and colors.
@@ -332,14 +351,15 @@ QVariantMap PosService::kioskMenu() const
     if (!selfOrder_)
         return {};
     const std::string period = currentMealPeriod();
-    QStringList families;
+    // The store's categories, by its names ("Sandwiches & Toasties").
+    std::vector<std::pair<int, QString>> order;
     QVariantList items;
     for (const MenuItem &m : s_->menu) {
         if (!onKiosk(m))
             continue;
-        const QString family = m.family.empty() ? tr("Menu") : qs(m.family);
-        if (!families.contains(family))
-            families << family;
+        const QString family = categoryName(s_->settings, m.family);
+        if (std::ranges::none_of(order, [&](const auto &o) { return o.second == family; }))
+            order.emplace_back(categoryAt(s_->settings, m.family), family);
         items.append(QVariantMap{
             {u"id"_s, qs(m.id)}, {u"name"_s, qs(m.name)}, {u"family"_s, family},
             {u"price"_s, format(m.priceFor(period, kioskToGo_, false))}, {u"description"_s, qs(m.description)},
@@ -349,6 +369,13 @@ QVariantMap PosService::kioskMenu() const
             {u"allergens"_s, [&m] { QStringList a; for (const std::string &x : m.allergens) a << qs(x); return a; }()},
             {u"contains"_s, allergenNames(m.allergens)}});
     }
+    // A tuckshop's in the order of its menu (Specials first); elsewhere as
+    // the dishes come.
+    if (tuckshopStore())
+        std::ranges::stable_sort(order, {}, &std::pair<int, QString>::first);
+    QStringList families;
+    for (const auto &[at, name] : order)
+        families << name;
     return {{u"families"_s, families}, {u"items"_s, items}};
 }
 

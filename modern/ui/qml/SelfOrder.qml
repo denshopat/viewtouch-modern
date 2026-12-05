@@ -239,6 +239,14 @@ Rectangle {
         }
     }
 
+    // Android: the guests type on the kiosk's own big keyboard; the device's
+    // stays down (on a landscape tablet it opened over the whole kiosk).
+    Connections {
+        target: Qt.inputMethod
+        enabled: Qt.platform.os === "android" && k.visible
+        function onVisibleChanged() { if (Qt.inputMethod.visible) Qt.inputMethod.hide() }
+    }
+
     // A tuckshop's: who the bag is for, and which break.
     Rectangle {
         id: bagSheet
@@ -269,6 +277,7 @@ Rectangle {
                 implicitHeight: k.u * 3.4
                 font.pixelSize: k.u * 1.6
                 maximumLength: 40
+                inputMethodHints: Qt.ImhNoFullscreen
                 placeholderText: qsTr("Their name")
             }
             Text {
@@ -1107,6 +1116,7 @@ Rectangle {
                 implicitHeight: k.u * 3.4
                 font.pixelSize: k.u * 1.6
                 maximumLength: 40
+                inputMethodHints: Qt.ImhNoFullscreen
                 placeholderText: qsTr("Name")
                 onVisibleChanged: if (visible) { text = ""; forceActiveFocus() }
                 onAccepted: place.clicked()
