@@ -219,6 +219,10 @@ public:
     // wants them (Employees -> Buzz for each item). Counted for the tests.
     Q_INVOKABLE void buzz(bool refused = false);
     int buzzes() const { return buzzes_; }
+    // A self-order kiosk fills the screen: Android's status bar and buttons
+    // hidden while it shows (again each time ViewTouch comes back to the front).
+    Q_INVOKABLE void setSystemBarsHidden(bool hidden);
+    bool systemBarsHidden() const { return barsHidden_; }
     // Ready-made looks: [{id, name, colors: [background, buttons, panels, text, accent]}],
     // with two made from the store logo's colors when there is one.
     Q_INVOKABLE QVariantList looks() const;
@@ -476,4 +480,6 @@ private:
     vt::app::PosSession *pos_ = nullptr;
     int pending_ = 0;
     int buzzes_ = 0;
+    bool barsHidden_ = false;
+    void applySystemBars();
 };

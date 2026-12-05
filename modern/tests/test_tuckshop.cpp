@@ -1115,6 +1115,7 @@ TEST_CASE("Tuckshop kiosk screen: who the bag is for, which break, then the menu
         REQUIRE(window);
         REQUIRE(QTest::qWaitForWindowExposed(window));
         QTest::qWait(100);
+        CHECK(c.systemBarsHidden());   // a tablet's status bar and buttons hidden while the kiosk shows
         QQuickItem *root = window->contentItem();
         const QString dir = qEnvironmentVariable("VTM_SHOTS");
         const auto shot = [&](const QString &name) {
@@ -1161,5 +1162,8 @@ TEST_CASE("Tuckshop kiosk screen: who the bag is for, which break, then the menu
         CHECK_FALSE(pos.currentCheck());
         CHECK(pos.selfOrderInfo()[u"lastOrder"_s].toMap()[u"name"_s] == u"Emma"_s);
         shot(u"done"_s);
+        REQUIRE(pos.leaveSelfOrder(u"1234"_s));
+        QTest::qWait(80);
+        CHECK_FALSE(c.systemBarsHidden());   // back for the staff screens
     }
 }

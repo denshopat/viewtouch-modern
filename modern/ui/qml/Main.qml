@@ -1125,6 +1125,8 @@ ApplicationWindow {
         visible: !root.editing && root.controller.pos !== null && ((root.controller.pos as PosService).selfOrder.on ?? false)
         pos: root.controller.pos as PosService
         onManagerExit: approvalPad.leavingKiosk = true
+        onVisibleChanged: root.controller.setSystemBarsHidden(visible)
+        Component.onCompleted: root.controller.setSystemBarsHidden(visible)
     }
 
     // Aa: whoever is here picks their own text size and text effect (no

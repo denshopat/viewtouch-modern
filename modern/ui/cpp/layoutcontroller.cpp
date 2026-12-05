@@ -2292,6 +2292,33 @@ void LayoutController::buzz(bool refused)
 #endif
 }
 
+void LayoutController::setSystemBarsHidden(bool hidden)
+{
+    if (barsHidden_ == hidden)
+        return;
+    barsHidden_ = hidden;
+#ifdef Q_OS_ANDROID
+    // Android shows the bars again when another app has been in front.
+    static bool watching = false;
+    if (!watching) {
+        watching = true;
+        connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+            if (state == Qt::ApplicationActive && barsHidden_)
+                applySystemBars();
+        });
+    }
+#endif
+    applySystemBars();
+}
+
+void LayoutController::applySystemBars()
+{
+#ifdef Q_OS_ANDROID
+    QJniObject::callStaticMethod<void>("org/viewtouch/pos/SystemBars", "hide", "(Landroid/app/Activity;Z)V",
+                                       QNativeInterface::QAndroidApplication::context().object(), jboolean(barsHidden_));
+#endif
+}
+
 void LayoutController::runAction(const Action &a, Done done)
 {
     const QString type = a.type();
