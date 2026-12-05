@@ -55,6 +55,32 @@ Rectangle {
     readonly property bool ordering: info.ordering ?? false
     property bool reviewing: false
     property bool choosingType: false   // touched the attract screen: For Here / To Go
+    // A tuckshop's kiosk: a bag for each child and break (Little Lunch, Big
+    // Lunch) instead of For Here / To Go; what's touched goes in the bag
+    // being filled. Parents and children order both breaks at once, or one.
+    readonly property bool tuck: info.tuckshop === true
+    readonly property var breaks: info.breaks ?? []
+    readonly property var bags: info.bags ?? []
+    readonly property int bag: info.bag ?? 0
+    readonly property var bagNow: bags.find(b => b.seat === bag) ?? null
+    property bool askingBag: false      // Who is this bag for? Which break?
+    // The child's break with no bag yet ("+ Big Lunch for Emma"), or 0.
+    readonly property int otherBreak: {
+        if (!bagNow)
+            return 0
+        for (let i = 1; i <= breaks.length; ++i)
+            if (!bags.some(b => b.name.toLowerCase() === bagNow.name.toLowerCase() && b.course === i))
+                return i
+        return 0
+    }
+    function begin() {
+        if (tuck)
+            askingBag = true
+        else if (lookSet.askWhere === false)
+            pos.kioskStart(false)
+        else
+            choosingType = true
+    }
     property bool orderOpen: false      // portrait: the order sheet
     property bool easyReach: false
     property string family: ""
@@ -65,6 +91,7 @@ Rectangle {
     readonly property var items: (menu.items ?? []).filter(i => i.family === shownFamily
                                                             && !(i.allergens ?? []).some(a => avoid.includes(a)))
     readonly property var lines: pos ? pos.lines.filter(l => !l.voided && !l.comment) : []
+    readonly property var bagLines: tuck ? lines.filter(l => l.seat === bag) : lines   // what the list shows
     readonly property var choosing: pos ? pos.choosing : ({})
     readonly property string total: pos ? (pos.totals.total ?? "") : ""
 
@@ -74,6 +101,7 @@ Rectangle {
             choosingType = false
             return
         }
+        askingBag = false
         reviewing = false
         orderOpen = false
         family = ""
@@ -99,8 +127,8 @@ Rectangle {
                 next.forceActiveFocus(fwd ? Qt.TabFocusReason : Qt.BacktabFocusReason)
             event.accepted = true
         } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
-                   && !k.ordering && !k.choosingType && !k.done) {
-            k.lookSet.askWhere === false ? k.pos.kioskStart(false) : k.choosingType = true
+                   && !k.ordering && !k.choosingType && !k.askingBag && !k.done) {
+            k.begin()
             event.accepted = true
         }
     }
@@ -138,8 +166,8 @@ Rectangle {
     Timer {
         id: typeIdle
         interval: 30000
-        running: k.choosingType
-        onTriggered: k.choosingType = false
+        running: k.choosingType || (k.askingBag && !k.ordering)
+        onTriggered: { k.choosingType = false; k.askingBag = false }
     }
     // Allergies: what to leave off the menu for this guest.
     Rectangle {
@@ -208,6 +236,119 @@ Rectangle {
                 base: k.go
                 onClicked: avoidSheet.visible = false
             }
+        }
+    }
+
+    // A tuckshop's: who the bag is for, and which break.
+    Rectangle {
+        id: bagSheet
+        objectName: "kioskBagSheet"
+        visible: k.askingBag && !k.done
+        anchors.fill: parent
+        z: 40
+        color: k.bg
+        MouseArea { anchors.fill: parent }   // nothing under it is touched
+        onVisibleChanged: if (visible) { bagName.text = ""; bagName.forceActiveFocus() }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: k.u
+            spacing: k.u * 0.7
+            Text {
+                textFormat: Text.PlainText
+                font.family: k.face
+                Layout.fillWidth: true
+                text: qsTr("Who is this bag for?")
+                color: k.ink
+                font.pixelSize: k.u * 1.8
+                font.bold: true
+            }
+            TextField {
+                id: bagName
+                objectName: "kioskBagName"
+                Layout.fillWidth: true
+                implicitHeight: k.u * 3.4
+                font.pixelSize: k.u * 1.6
+                maximumLength: 40
+                placeholderText: qsTr("Their name")
+            }
+            Text {
+                textFormat: Text.PlainText
+                font.family: k.face
+                Layout.fillWidth: true
+                text: qsTr("Which break?")
+                color: k.ink
+                font.pixelSize: k.u * 1.3
+                font.bold: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: k.u * 0.8
+                Repeater {
+                    model: k.breaks
+                    delegate: Big {
+                        required property string modelData
+                        required property int index
+                        objectName: "kioskBreak-" + (index + 1)
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: k.u * 4.2
+                        enabled: bagName.text.trim().length > 0
+                        text: modelData
+                        size: 1.5
+                        base: k.accent
+                        onClicked: { k.pos.kioskBag(bagName.text, index + 1); k.askingBag = false }
+                    }
+                }
+            }
+            TouchKeyboard {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                target: bagName
+            }
+            Big {
+                objectName: "kioskBagBack"
+                Layout.preferredWidth: k.u * 12
+                Layout.preferredHeight: k.u * 3.2
+                text: k.ordering ? qsTr("‹ Back to the Menu") : qsTr("‹ Back")
+                size: 1
+                onClicked: k.askingBag = false
+            }
+        }
+    }
+
+    // A tuckshop's bags on the order: touch one to fill it; the child's other
+    // break in one touch; another child's.
+    component BagPanel: ColumnLayout {
+        visible: k.tuck
+        spacing: k.u * 0.3
+        Repeater {
+            model: k.bags
+            delegate: Big {
+                required property var modelData
+                objectName: "kioskBag-" + modelData.seat
+                Layout.fillWidth: true
+                Layout.preferredHeight: k.u * 2.6
+                text: modelData.name + " · " + modelData.breakName + "  (" + modelData.items + ")"
+                size: 0.85
+                base: modelData.seat === k.bag ? k.accent : k.card
+                onClicked: k.pos.kioskPickBag(modelData.seat)
+            }
+        }
+        Big {
+            objectName: "kioskOtherBreak"
+            visible: k.otherBreak > 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: k.u * 2.6
+            text: qsTr("+ %1 for %2").arg(k.breaks[k.otherBreak - 1] ?? "").arg(k.bagNow ? k.bagNow.name : "")
+            size: 0.85
+            onClicked: k.pos.kioskBag(k.bagNow.name, k.otherBreak)
+        }
+        Big {
+            objectName: "kioskAnotherBag"
+            Layout.fillWidth: true
+            Layout.preferredHeight: k.u * 2.6
+            text: qsTr("+ Another Bag")
+            size: 0.85
+            onClicked: k.askingBag = true
         }
     }
 
@@ -399,7 +540,7 @@ Rectangle {
         objectName: "kioskCart"
         clip: true
         spacing: k.u * 0.3
-        model: k.lines
+        model: k.bagLines
         ScrollBar.vertical: TouchScrollBar { id: cartBar; needed: cart.contentHeight > cart.height + 1 }
         delegate: RowLayout {
             id: row
@@ -448,7 +589,7 @@ Rectangle {
         id: attract
         objectName: "kioskAttract"
         anchors.fill: parent
-        visible: !k.ordering && !k.done && !k.choosingType
+        visible: !k.ordering && !k.done && !k.choosingType && !k.askingBag
         onVisibleChanged: if (visible) k.avoid = []   // the next guest starts afresh
         // The store's slides (Store Settings → Customer display), then dishes with photos.
         readonly property var slides: (k.brand.slides ?? []).concat(
@@ -570,7 +711,7 @@ Rectangle {
         // Straight to the menu when the store doesn't ask For Here or To Go.
         MouseArea {
             anchors.fill: parent
-            onClicked: k.lookSet.askWhere === false ? k.pos.kioskStart(false) : k.choosingType = true
+            onClicked: k.begin()
         }
     }
 
@@ -678,19 +819,21 @@ Rectangle {
                         textFormat: Text.PlainText
                         font.family: k.face
                         Layout.fillWidth: true
-                        text: k.info.toGo ? qsTr("Your order · to go") : qsTr("Your order · for here")
+                        text: k.tuck ? qsTr("Your order") : k.info.toGo ? qsTr("Your order · to go") : qsTr("Your order · for here")
                         color: k.ink
                         font.pixelSize: k.u * 1.2
                         font.bold: true
                         elide: Text.ElideRight
                     }
+                    BagPanel { Layout.fillWidth: true }
                     OrderList { Layout.fillWidth: true; Layout.fillHeight: true }
                     Text {
                         textFormat: Text.PlainText
                         font.family: k.face
-                        visible: k.lines.length === 0
+                        visible: k.bagLines.length === 0
                         Layout.fillWidth: true
-                        text: qsTr("Touch something on the menu to add it.")
+                        text: k.tuck && k.bagNow ? qsTr("Touch something on the menu to put it in %1's bag.").arg(k.bagNow.name)
+                                                 : qsTr("Touch something on the menu to add it.")
                         color: k.muted
                         font.pixelSize: k.u * 0.9
                         wrapMode: Text.WordWrap
@@ -849,9 +992,10 @@ Rectangle {
                     objectName: "kioskOrderBar"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    enabled: k.lines.length > 0
-                    text: k.lines.length === 0 ? qsTr("Touch a dish to add it")
-                          : (k.lines.length === 1 ? qsTr("1 item") : qsTr("%1 items").arg(k.lines.length)) + "  ·  " + k.total
+                    enabled: k.lines.length > 0 || k.tuck
+                    text: (k.tuck && k.bagNow ? k.bagNow.name + " · " + k.bagNow.breakName + "  ·  " : "")
+                          + (k.lines.length === 0 ? qsTr("Touch a dish to add it")
+                             : (k.lines.length === 1 ? qsTr("1 item") : qsTr("%1 items").arg(k.lines.length)) + "  ·  " + k.total)
                     size: 1
                     base: k.panel
                     onClicked: k.orderOpen = true
@@ -878,7 +1022,8 @@ Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                height: Math.min(parent.height * 0.75, k.u * 8 + Math.max(k.u * 6, k.lines.length * k.u * 3.4) + k.u * 8)
+                height: Math.min(parent.height * 0.75, k.u * 8 + Math.max(k.u * 6, k.bagLines.length * k.u * 3.4) + k.u * 8
+                                                        + (k.tuck ? (k.bags.length + 2) * k.u * 2.9 : 0))   // the bags
                 radius: k.u
                 color: k.panel
                 MouseArea { anchors.fill: parent }   // touches on the sheet stay here
@@ -889,11 +1034,12 @@ Rectangle {
                     Text {
                         textFormat: Text.PlainText
                         font.family: k.face
-                        text: k.info.toGo ? qsTr("Your order · to go") : qsTr("Your order · for here")
+                        text: k.tuck ? qsTr("Your order") : k.info.toGo ? qsTr("Your order · to go") : qsTr("Your order · for here")
                         color: k.ink
                         font.pixelSize: k.u * 1.4
                         font.bold: true
                     }
+                    BagPanel { Layout.fillWidth: true }
                     OrderList { Layout.fillWidth: true; Layout.fillHeight: true }
                     RowLayout {
                         Layout.fillWidth: true
@@ -942,18 +1088,21 @@ Rectangle {
                 textFormat: Text.PlainText
                 font.family: k.face
                 Layout.fillWidth: true
-                text: k.lines.map(l => l.name).join(" · ")
+                text: k.tuck ? k.bags.filter(b => b.items > 0)
+                                     .map(b => b.name + " · " + b.breakName + ": "
+                                               + k.lines.filter(l => l.seat === b.seat).map(l => l.name).join(", ")).join("\n")
+                             : k.lines.map(l => l.name).join(" · ")
                 color: k.muted
                 font.pixelSize: k.u
                 wrapMode: Text.WordWrap
-                maximumLineCount: 2
+                maximumLineCount: k.tuck ? 8 : 2
                 elide: Text.ElideRight
             }
-            Text { textFormat: Text.PlainText; font.family: k.face; visible: k.lookSet.askName !== false; text: qsTr("Your name, so we can call your order"); color: k.ink; font.pixelSize: k.u * 1.2 }
+            Text { textFormat: Text.PlainText; font.family: k.face; visible: k.lookSet.askName !== false && !k.tuck; text: qsTr("Your name, so we can call your order"); color: k.ink; font.pixelSize: k.u * 1.2 }
             TextField {
                 id: nameField
                 objectName: "kioskName"
-                visible: k.lookSet.askName !== false
+                visible: k.lookSet.askName !== false && !k.tuck
                 Layout.fillWidth: true
                 implicitHeight: k.u * 3.4
                 font.pixelSize: k.u * 1.6
@@ -963,7 +1112,7 @@ Rectangle {
                 onAccepted: place.clicked()
             }
             TouchKeyboard {
-                visible: k.lookSet.askName !== false
+                visible: k.lookSet.askName !== false && !k.tuck
                 Layout.fillWidth: true
                 Layout.fillHeight: !k.portrait || k.easyReach
                 Layout.preferredHeight: k.portrait && !k.easyReach ? k.u * 16 : -1
@@ -984,7 +1133,7 @@ Rectangle {
                     objectName: "kioskPlace"
                     Layout.fillWidth: true
                     Layout.preferredHeight: k.u * 3.6
-                    enabled: k.lookSet.askName === false || nameField.text.trim().length > 0
+                    enabled: k.tuck || k.lookSet.askName === false || nameField.text.trim().length > 0
                     text: qsTr("Place My Order")
                     base: k.go
                     onClicked: k.pos.kioskFinish({ name: nameField.text, avoid: k.avoid })

@@ -249,15 +249,13 @@ Document orderSlip(const Check &check, bool sent, const TicketContext &ctx)
     d.center(check.type == CheckType::DineIn ? ctx.tr("For here") : ctx.tr("To go"));
     d.center(ctx.dateTime(ctx.now));
     d.rule();
-    for (const OrderLine &l : check.lines) {
-        if (l.voided || l.isComment())
-            continue;
+    const auto line = [&](const OrderLine &l) {
         if (l.isShare()) {   // its part of the whole, the choices under it unpriced
             d.columns(l.displayName(), ctx.money(l.total()));
             for (const Modifier &m : l.modifiers)
                 if (m.price().cents() != 0 || ctx.settings.receiptFreeChoices)
                     d.text("  " + m.displayName());
-            continue;
+            return;
         }
         const std::string qty = l.quantity > 1 ? std::to_string(l.quantity) + " x " : "";
         d.columns(qty + l.displayName(), ctx.money(qualifiedPrice(l.unitPrice, l.qualifier) * l.quantity));
@@ -266,7 +264,23 @@ Document orderSlip(const Check &check, bool sent, const TicketContext &ctx)
                 continue;
             d.columns("  " + m.displayName(), m.price().cents() ? ctx.money(m.price() * l.quantity) : "");
         }
+    };
+    const auto shown = [](const OrderLine &l) { return !l.voided && !l.isComment(); };
+    // A tuckshop's: each bag under whose it is and its break.
+    std::vector<int> bags;
+    for (const auto &[seat, name] : check.seatNames)
+        if (std::ranges::any_of(check.lines, [&](const OrderLine &l) { return l.seat == seat && shown(l); }))
+            bags.push_back(seat);
+    for (int seat : bags) {
+        const std::string brk = ctx.settings.tuckshopBreak(check.seatCourse(seat));
+        d.text(check.seatName(seat) + (brk.empty() ? std::string() : " - " + brk), Document::Align::Left, true);
+        for (const OrderLine &l : check.lines)
+            if (l.seat == seat && shown(l))
+                line(l);
     }
+    for (const OrderLine &l : check.lines)
+        if (shown(l) && std::ranges::find(bags, l.seat) == bags.end())
+            line(l);
     d.rule();
     d.columns(ctx.tr("Subtotal"), ctx.money(t.items));
     for (const auto &[cls, amount] : t.taxByClass)

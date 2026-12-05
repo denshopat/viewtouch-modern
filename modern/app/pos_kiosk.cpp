@@ -5,6 +5,7 @@
 #include "app/pos_service.hh"
 
 #include <QFile>
+#include <algorithm>
 #include <QUrl>
 
 using namespace Qt::StringLiterals;
@@ -131,9 +132,26 @@ bool PosService::kioskFinish(const QVariantMap &guest)
     Check *c = current();
     if (!selfOrder_ || !c || c->lines.empty())
         return fail(tr("Add something to your order first."));
-    const QString name = guest.value(u"name"_s).toString().trimmed();
-    if (name.isEmpty() && s_->settings.kioskLook.askName)   // otherwise called by number
+    QString name = guest.value(u"name"_s).toString().trimmed();
+    if (tuckshopStore()) {
+        // A tuckshop's: the children's names are on the bags; the order is
+        // called by its number. Bags left empty go.
+        QStringList names;
+        for (auto it = c->seatNames.begin(); it != c->seatNames.end();) {
+            const int seat = it->first;
+            if (std::ranges::none_of(c->lines, [seat](const OrderLine &l) { return l.seat == seat && !l.voided; })) {
+                c->seatCourses.erase(seat);
+                it = c->seatNames.erase(it);
+                continue;
+            }
+            if (!names.contains(qs(it->second)))
+                names << qs(it->second);
+            ++it;
+        }
+        name = names.join(u", "_s);
+    } else if (name.isEmpty() && s_->settings.kioskLook.askName) {   // otherwise called by number
         return fail(tr("Type a name so we can call your order."));
+    }
     if (const QString missing = missingChoice(c->lines); !missing.isEmpty())
         return fail(missing);
     c->customer.name = ss(name.left(40));
@@ -183,12 +201,92 @@ void PosService::kioskCancel()
     emit checkChanged();
 }
 
+int PosService::kioskBag(const QString &name, int course)
+{
+    if (!selfOrder_) {
+        fail(tr("This screen is not a self-order kiosk."));
+        return -1;
+    }
+    if (!tuckshopStore()) {
+        fail(tr("Bags are a tuckshop's."));
+        return -1;
+    }
+    const QString who = name.simplified().left(40);
+    if (who.isEmpty()) {
+        fail(tr("Type who it's for first."));
+        return -1;
+    }
+    const int breaks = std::max(1, int(s_->settings.tuckshopBreaks.size()));
+    const int to = std::clamp(course, 1, breaks);
+    if (!current() && !kioskStart(true))   // a tuckshop's: everything to go
+        return -1;
+    Check &c = *current();
+    int bag = 0;
+    int last = 0;
+    for (const auto &[s, n] : c.seatNames) {
+        last = std::max(last, s);
+        if (qs(n).compare(who, Qt::CaseInsensitive) == 0 && c.seatCourse(s) == to)
+            bag = s;
+    }
+    for (const auto &[s, n] : c.seatCourses)
+        last = std::max(last, s);
+    for (const OrderLine &l : c.lines)
+        last = std::max(last, l.seat);
+    if (bag == 0) {
+        if (last >= 99) {
+            fail(tr("No more bags on this order."));
+            return -1;
+        }
+        bag = last + 1;
+        c.seatNames[bag] = ss(who);
+        c.seatCourses[bag] = to;
+    }
+    seat_ = bag;
+    course_ = to;
+    changed(c);
+    emit checkChanged();
+    return bag;
+}
+
+bool PosService::kioskPickBag(int seat)
+{
+    Check *c = current();
+    if (!selfOrder_ || !c)
+        return fail(tr("No check is open."));
+    if (!c->seatNames.contains(seat))
+        return fail(tr("That bag isn't on this order."));
+    seat_ = seat;
+    course_ = c->seatCourse(seat);
+    changed(*c);
+    emit checkChanged();
+    return true;
+}
+
 QVariantMap PosService::selfOrderInfo() const
 {
     if (!selfOrder_)
         return {{u"on"_s, false}};
     const Check *c = currentCheck();
+    // A tuckshop's: the bags on the order (a child's, for a break), and the
+    // one being filled.
+    QVariantList bags;
+    QStringList breaks;
+    if (tuckshopStore()) {
+        for (const std::string &b : s_->settings.tuckshopBreaks)
+            breaks << qs(b);
+        if (c)
+            for (const auto &[seat, n] : c->seatNames) {
+                int items = 0;
+                for (const OrderLine &l : c->lines)
+                    if (l.seat == seat && !l.voided && !l.isComment())
+                        items += l.quantity;
+                const int course = c->seatCourse(seat);
+                bags.append(QVariantMap{{u"seat"_s, seat}, {u"name"_s, qs(n)}, {u"course"_s, course},
+                                        {u"breakName"_s, qs(s_->settings.tuckshopBreak(course))}, {u"items"_s, items}});
+            }
+    }
     return {{u"on"_s, true}, {u"ordering"_s, c != nullptr}, {u"toGo"_s, kioskToGo_},
+            {u"tuckshop"_s, tuckshopStore()}, {u"breaks"_s, breaks}, {u"bags"_s, bags}, {u"bag"_s, c ? seat_ : 0},
             {u"idleSeconds"_s, s_->settings.kioskIdleSeconds}, {u"lastOrder"_s, lastKioskOrder_},
             {u"items"_s, c ? qint64(c->lines.size()) : 0},
             {u"look"_s, QVariantMap{{u"background"_s, qs(s_->settings.kioskLook.background)},

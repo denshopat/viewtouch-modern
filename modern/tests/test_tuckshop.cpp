@@ -1024,3 +1024,132 @@ TEST_CASE("Tuckshop screen: an 8-inch tablet (Tab M8, 853 x 493), a line chosen"
     };
     noBareSince(root);
 }
+
+TEST_CASE("Tuckshop kiosk: a bag for each child and break, the order called by number", "[tuckshop][kiosk]")
+{
+    app::PosShared shared(tuckshopData(), nullptr);
+    app::PosService k(&shared, u"Kiosk"_s);
+    REQUIRE(k.loginWithPin(u"1234"_s));
+    REQUIRE(k.setSelfOrder(true));
+    CHECK(k.selfOrderInfo()[u"tuckshop"_s].toBool());
+    CHECK(k.selfOrderInfo()[u"breaks"_s].toStringList() == QStringList{u"Little Lunch"_s, u"Big Lunch"_s});
+
+    const int emmaLittle = k.kioskBag(u"Emma"_s, 1);   // starts the order
+    REQUIRE(emmaLittle > 0);
+    REQUIRE(k.kioskAdd(u"water"_s));
+    REQUIRE(k.kioskAdd(u"soda"_s));
+    const int emmaBig = k.kioskBag(u"Emma"_s, 2);
+    REQUIRE(emmaBig > emmaLittle);
+    REQUIRE(k.kioskAdd(u"water"_s));
+    const int jack = k.kioskBag(u"Jack"_s, 1);
+    REQUIRE(jack > emmaBig);
+    REQUIRE(k.kioskAdd(u"soda"_s));
+    CHECK(k.kioskBag(u"emma"_s, 1) == emmaLittle);   // the same child and break: that bag again
+    REQUIRE(k.kioskAdd(u"water"_s));
+    const int empty = k.kioskBag(u"Sam"_s, 2);   // started, nothing put in it
+    REQUIRE(empty > jack);
+    REQUIRE(k.kioskPickBag(jack));
+    CHECK(k.selfOrderInfo()[u"bag"_s].toInt() == jack);
+
+    const QVariantList bags = k.selfOrderInfo()[u"bags"_s].toList();
+    REQUIRE(bags.size() == 4);
+    CHECK(bags[0].toMap()[u"name"_s] == u"Emma"_s);
+    CHECK(bags[0].toMap()[u"breakName"_s] == u"Little Lunch"_s);
+    CHECK(bags[0].toMap()[u"items"_s].toInt() == 3);
+    CHECK(bags[1].toMap()[u"breakName"_s] == u"Big Lunch"_s);
+
+    const std::int64_t id = k.currentCheck()->id;
+    REQUIRE(k.kioskFinish({}));   // no name asked: the children's are on the bags
+    const core::Check &c = shared.open.at(id);
+    CHECK(c.kiosk);
+    CHECK(c.customer.name == "Emma, Jack");
+    CHECK_FALSE(c.seatNames.contains(empty));   // the empty bag went
+    CHECK(c.seatName(emmaLittle) == "Emma");
+    CHECK(c.seatCourse(emmaBig) == 2);
+    QStringList got;
+    for (const core::OrderLine &l : c.lines)
+        got << u"%1/%2/%3"_s.arg(QString::fromStdString(l.itemId)).arg(l.seat).arg(l.course);
+    CHECK(got == QStringList{u"water/%1/1"_s.arg(emmaLittle), u"soda/%1/1"_s.arg(emmaLittle), u"water/%1/2"_s.arg(emmaBig),
+                             u"soda/%1/1"_s.arg(jack), u"water/%1/1"_s.arg(emmaLittle)});
+    // Their slip: each bag under whose it is and its break.
+    print::TicketContext ctx{shared.settings, [](std::int64_t) { return std::string("Dec 5, 2026 8:30 AM"); },
+                             [](std::int64_t) { return std::string("8:30 AM"); }, 0, nullptr};
+    const std::string slip = print::renderText(print::orderSlip(c, false, ctx), 42);
+    INFO(slip);
+    const auto at = [&](const char *t) { return slip.find(t); };
+    REQUIRE(at("Emma - Little Lunch") != std::string::npos);
+    REQUIRE(at("Emma - Big Lunch") != std::string::npos);
+    REQUIRE(at("Jack - Little Lunch") != std::string::npos);
+    CHECK(at("Emma - Little Lunch") < at("Emma - Big Lunch"));
+    CHECK(at("Emma - Big Lunch") < at("Jack - Little Lunch"));
+    CHECK(slip.find("Sam") == std::string::npos);
+}
+
+TEST_CASE("Tuckshop kiosk screen: who the bag is for, which break, then the menu", "[tuckshop][kiosk][ui]")
+{
+    for (const QSize size : {QSize(1280, 800), QSize(1080, 1920)}) {
+        INFO(size.width() << "x" << size.height());
+        auto l = test::loadTestLayout();
+        REQUIRE(l);
+        app::PosShared shared(tuckshopData(), nullptr);
+        app::PosService pos(&shared, u"Kiosk"_s);
+        LayoutController c(*l);
+        c.setPos(&pos);
+        REQUIRE(pos.loginWithPin(u"1234"_s));
+        REQUIRE(pos.setSelfOrder(true));
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{u"controller"_s, QVariant::fromValue(&c)}, {u"width"_s, size.width()}, {u"height"_s, size.height()}});
+        engine.loadFromModule("ViewTouch", "Main");
+        REQUIRE_FALSE(engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        REQUIRE(window);
+        REQUIRE(QTest::qWaitForWindowExposed(window));
+        QTest::qWait(100);
+        QQuickItem *root = window->contentItem();
+        const QString dir = qEnvironmentVariable("VTM_SHOTS");
+        const auto shot = [&](const QString &name) {
+            if (!dir.isEmpty())
+                window->grabWindow().save(u"%1/kiosk-%2-%3.png"_s.arg(dir).arg(size.width()).arg(name));
+        };
+        const auto tap = [&](const QString &name) {
+            QQuickItem *i = named(root, name);
+            INFO(name.toStdString());
+            REQUIRE(i);
+            const QPointF at = i->mapToScene(QPointF(i->width() / 2, i->height() / 2));
+            QTest::mouseClick(window, Qt::LeftButton, {}, at.toPoint());
+            QTest::qWait(80);
+        };
+        tap(u"kioskAttract"_s);
+        QQuickItem *name = named(root, u"kioskBagName"_s);
+        REQUIRE(name);
+        CHECK_FALSE(named(root, u"kioskForHere"_s));   // no For Here / To Go
+        name->setProperty("text", u"Emma"_s);
+        QTest::qWait(50);
+        shot(u"who"_s);
+        tap(u"kioskBreak-1"_s);
+        REQUIRE(pos.currentCheck());
+        CHECK(pos.selfOrderInfo()[u"bag"_s].toInt() > 0);
+        REQUIRE(pos.kioskAdd(u"water"_s));
+        QTest::qWait(80);
+        if (size.width() > size.height()) {   // landscape: the bags beside the menu
+            CHECK(named(root, u"kioskOtherBreak"_s));
+        } else {   // portrait: in the order sheet
+            tap(u"kioskOrderBar"_s);
+        }
+        shot(u"order"_s);
+        tap(u"kioskOtherBreak"_s);   // + Big Lunch for Emma
+        REQUIRE(pos.selfOrderInfo()[u"bags"_s].toList().size() == 2);
+        CHECK(pos.selfOrderInfo()[u"bags"_s].toList()[1].toMap()[u"breakName"_s] == u"Big Lunch"_s);
+        CHECK_FALSE(named(root, u"kioskOtherBreak"_s));   // both breaks have a bag
+        REQUIRE(pos.kioskAdd(u"water"_s));
+        QTest::qWait(80);
+        shot(u"two-bags"_s);
+        tap(u"kioskReview"_s);
+        CHECK_FALSE(named(root, u"kioskName"_s));   // no name to type
+        shot(u"review"_s);
+        tap(u"kioskPlace"_s);
+        CHECK_FALSE(pos.currentCheck());
+        CHECK(pos.selfOrderInfo()[u"lastOrder"_s].toMap()[u"name"_s] == u"Emma"_s);
+        shot(u"done"_s);
+    }
+}

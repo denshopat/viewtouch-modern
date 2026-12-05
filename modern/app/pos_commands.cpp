@@ -114,6 +114,8 @@ const QHash<QString, PosService::Command> &PosService::commandTable()
         {u"kioskRemove"_s, [](PosService &p, const QVariantList &a) { return QVariant(p.kioskRemove(a.value(0).toLongLong())); }},
         {u"kioskFinish"_s, [](PosService &p, const QVariantList &a) { return QVariant(p.kioskFinish(a.value(0).toMap())); }},
         {u"kioskCancel"_s, [](PosService &p, const QVariantList &) { p.kioskCancel(); return QVariant(true); }},
+        {u"kioskBag"_s, [](PosService &p, const QVariantList &a) { return QVariant(p.kioskBag(a.value(0).toString(), a.value(1).toInt())); }},
+        {u"kioskPickBag"_s, [](PosService &p, const QVariantList &a) { return QVariant(p.kioskPickBag(a.value(0).toInt())); }},
         {u"storeImage"_s, [](PosService &p, const QVariantList &a) { return QVariant(p.storeImage(a.value(0).toString())); }},
         {u"setQualifier"_s, [](PosService &p, const QVariantList &a) { p.setQualifier(a.value(0).toString()); return QVariant(true); }},
         {u"selectLine"_s, [](PosService &p, const QVariantList &a) { p.selectLine(a.value(0).toLongLong()); return QVariant(true); }},

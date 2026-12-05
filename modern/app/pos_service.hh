@@ -1207,6 +1207,11 @@ public:
     bool kioskRemove(qint64 lineId);
     bool kioskFinish(const QVariantMap &guest);
     void kioskCancel();
+    // A tuckshop's kiosk: a bag for a child and a break (Little Lunch...),
+    // what's added next goes in it (the same child and break: that bag again);
+    // or back to a bag already started.
+    int kioskBag(const QString &name, int course);
+    bool kioskPickBag(int seat);
     QVariantMap selfOrderInfo() const override;
     QVariantMap kioskMenu() const override;
     QVariantMap menuBoard() const override;   // a TV's menu (Terminals: Menu board)
@@ -1218,6 +1223,8 @@ public:
     // into bags (its seats): each a child's (the seat's name), for one of
     // the day's breaks (PosSettings::tuckshopBreaks; its lines' course).
     bool tuckshop() const { return serviceMode() == u"tuckshop" && !selfOrder_; }
+    // A tuckshop's store, the self-order kiosk too (its orders are bags).
+    bool tuckshopStore() const { return serviceMode() == u"tuckshop"; }
     // A food truck screen: nobody logs in. It runs as the counter (the
     // built-in Counter, or whoever said they're working: Store Settings ->
     // ask who's working), straight to ordering and paying. Someone's PIN

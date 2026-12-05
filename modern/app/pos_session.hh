@@ -697,6 +697,8 @@ public:
     Q_INVOKABLE void kioskRemove(qint64 lineId) { invoke(QStringLiteral("kioskRemove"), {lineId}); }
     Q_INVOKABLE void kioskFinish(const QVariantMap &guest) { invoke(QStringLiteral("kioskFinish"), {guest}); }
     Q_INVOKABLE void kioskCancel() { invoke(QStringLiteral("kioskCancel")); }
+    Q_INVOKABLE void kioskBag(const QString &name, int course) { invoke(QStringLiteral("kioskBag"), {name, course}); }
+    Q_INVOKABLE void kioskPickBag(int seat) { invoke(QStringLiteral("kioskPickBag"), {seat}); }
     Q_INVOKABLE void factoryReset(const QString &confirm, const QString &startAs = {}) { invoke(QStringLiteral("factoryReset"), {confirm, startAs}); }
     // The kinds of store a factory reset or the setup guide can start with,
     // each with its starter menus (the default first):

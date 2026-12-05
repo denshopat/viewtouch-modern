@@ -279,7 +279,8 @@ void PosService::noHeldBreaks(Check &c) const
 {
     // A tuckshop's courses are the day's breaks, not courses to fire one
     // after the other: every bag is packed from the one order, none held.
-    if (!tuckshop())
+    // (The kiosk's orders too.)
+    if (!tuckshopStore())
         return;
     for (const OrderLine &l : c.lines)
         if (!l.voided)
